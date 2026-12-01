@@ -739,12 +739,6 @@ select.input { appearance: none; -webkit-appearance: none; }
 
 /* Solid top bar; a soft divider appears once the page scrolls under it */
 :root[data-scrolled="1"] .mhead { box-shadow: 0 1px 0 var(--line), 0 10px 18px -16px rgba(14, 23, 52, 0.45); }
-/* one-day bars on a phone: icon only (details are in the day view) */
-@media (max-width: 559px) {
-  .ebar.single { padding: 0; text-align: center; }
-  .ebar.single .ebar-label { display: none; }
-  .ebar.single .ebar-icon { margin: 0; font-size: 10.5px; }
-}
 
 /* ─── phone widths (Galaxy S22 = 360pt): give the tiles every pixel ───── */
 @media (max-width: 430px) {
@@ -764,4 +758,30 @@ select.input { appearance: none; -webkit-appearance: none; }
   .tstrip { width: calc(100% - 16px); margin-inline: 8px; }
   .mpills { padding: 0 8px; }
   .mhead { padding-inline: 12px; }
+}
+
+
+/* one-day events and birthdays: a small label inside the tile; the text wraps
+   onto a second line instead of being cut */
+.dlabel {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 9.5px; font-weight: 700; line-height: 1.22;
+  padding: 2px 3px; border-radius: 5px;
+  background: color-mix(in srgb, var(--c) 20%, var(--surface));
+  color: color-mix(in srgb, var(--c) 55%, var(--ink));
+  border-inline-start: 2px solid var(--c);
+  overflow-wrap: break-word;
+}
+.dlabel.bday { --c: var(--o); background: color-mix(in srgb, var(--o) 30%, var(--surface)); color: var(--o-ink); }
+.dlabel-icon { margin-inline-end: 2px; }
+@media (min-width: 560px) { .dlabel { font-size: 11px; } }
+@media (max-width: 430px) {
+  .tile { padding-inline: 3px; }
+  .dlabel { margin-inline: -1px; padding: 2px 2px 2px 3px; letter-spacing: -0.1px; }
+  /* the colour shows the kind of event; every pixel goes to the words */
+  .dlabel:not(.bday) .dlabel-icon { display: none; }
+  .dlabel-icon { margin-inline-end: 1px; font-size: 9px; }
+  /* birthdays: the cake becomes a corner mark so the name gets both lines */
+  .dlabel.bday { position: relative; padding-inline-end: 10px; }
+  .dlabel.bday .dlabel-icon { position: absolute; top: 1px; inset-inline-end: 1px; font-size: 8px; margin: 0; }
 }
