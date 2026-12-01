@@ -25,7 +25,9 @@ import com.getcapacitor.annotation.Permission;
 import org.json.JSONException;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -56,6 +58,54 @@ public class DeviceCalendarPlugin extends Plugin {
 
     private static String hexColor(int color) {
         return String.format(Locale.US, "#%06X", (0xFFFFFF & color));
+    }
+
+    /** calendarId → [accountName, accountType] */
+    private final Map<String, String[]> accountOf = new HashMap<>();
+
+    /**
+     * Puts an event colour on the values. Google calendars accept only colours
+     * from their own palette (Tomato, Blueberry…), referenced by key — so pick
+     * the palette entry closest to the wanted colour. Calendars without a
+     * palette (local / some Exchange) take the raw colour.
+     */
+    private void putColor(ContentValues v, String calendarId, String hex) {
+        int want;
+        try {
+            want = 0xFF000000 | Integer.parseInt(hex.replace("#", ""), 16);
+        } catch (NumberFormatException e) {
+            return;
+        }
+        String[] acc = accountOf.get(calendarId);
+        if (acc == null) {
+            try (Cursor c = resolver().query(Calendars.CONTENT_URI, new String[] { Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE },
+                    Calendars._ID + " = ?", new String[] { calendarId }, null)) {
+                if (c != null && c.moveToFirst()) acc = new String[] { c.getString(0), c.getString(1) };
+            } catch (Exception ignored) { /* fall through to a raw colour */ }
+            if (acc != null) accountOf.put(calendarId, acc);
+        }
+        String bestKey = null;
+        long best = Long.MAX_VALUE;
+        if (acc != null) {
+            String sel = CalendarContract.Colors.ACCOUNT_NAME + " = ? AND " + CalendarContract.Colors.ACCOUNT_TYPE + " = ? AND "
+                + CalendarContract.Colors.COLOR_TYPE + " = " + CalendarContract.Colors.TYPE_EVENT;
+            try (Cursor c = resolver().query(CalendarContract.Colors.CONTENT_URI,
+                    new String[] { CalendarContract.Colors.COLOR_KEY, CalendarContract.Colors.COLOR }, sel, acc, null)) {
+                while (c != null && c.moveToNext()) {
+                    int col = c.getInt(1);
+                    long dr = ((col >> 16) & 0xFF) - ((want >> 16) & 0xFF);
+                    long dg = ((col >> 8) & 0xFF) - ((want >> 8) & 0xFF);
+                    long db = (col & 0xFF) - (want & 0xFF);
+                    long d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+                    if (d < best) {
+                        best = d;
+                        bestKey = c.getString(0);
+                    }
+                }
+            } catch (Exception ignored) { /* no palette for this account */ }
+        }
+        if (bestKey != null) v.put(Events.EVENT_COLOR_KEY, bestKey);
+        else v.put(Events.EVENT_COLOR, want);
     }
 
     // ─── Calendars ──────────────────────────────────────────────────────────
@@ -200,6 +250,8 @@ public class DeviceCalendarPlugin extends Plugin {
         // calendar) see only that the slot exists, not the title or details.
         if (Boolean.TRUE.equals(call.getBoolean("private", false))) v.put(Events.ACCESS_LEVEL, Events.ACCESS_PRIVATE);
         v.put(Events.AVAILABILITY, Boolean.TRUE.equals(call.getBoolean("free", false)) ? Events.AVAILABILITY_FREE : Events.AVAILABILITY_BUSY);
+        String color = call.getString("color");
+        if (color != null && !color.isEmpty()) putColor(v, call.getString("calendarId"), color);
         return v;
     }
 

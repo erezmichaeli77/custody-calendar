@@ -24,6 +24,10 @@ type SyncMap = Record<string, { deviceId: string; stamp: string }>; // key: `${e
 
 const EVENT_TAG = '[cc:';
 const CUSTODY_TAG = '[cc-custody:';
+/** Bumped when the look of the custody events changes, so old copies get rewritten. */
+const CUSTODY_STYLE = '[cc-style:2]';
+/** Google palette: Blueberry for Erez, Tomato (red) for Hila — easy to tell apart. */
+const CUSTODY_COLOR: Record<Owner, string> = { araz: '#3F51B5', hila: '#D50000' };
 const eventMarker = (id: string) => `${EVENT_TAG}${id}]`;
 
 /** Custody window kept in Google: from ~1 month back to ~6 months ahead. */
@@ -106,13 +110,14 @@ function custodyInput(r: Run, calendarId: string): DeviceEventInput {
   return {
     calendarId,
     title: `🏠 אצל ${name}`,
-    description: `לוח ראות — הילדים אצל ${name}\n${CUSTODY_TAG}${runKey(r)}]`,
+    description: `לוח ראות — הילדים אצל ${name}\n${CUSTODY_TAG}${runKey(r)}] ${CUSTODY_STYLE}`,
     allDay: true,
     start: utcMidnight(r.start),
     end: utcMidnight(addDays(r.end, 1)),
     timeZone: 'UTC',
     private: true,
     free: true,
+    color: CUSTODY_COLOR[r.owner],
   };
 }
 
@@ -179,7 +184,11 @@ async function reconcileCustodyIn(calendarId: string, overrides: OverrideMap) {
     if (!m) continue;
     const key = `${m[1]}:${m[2]}:${m[3]}`;
     const keep = desired.has(key) && !seen.has(key);
-    if (keep) seen.add(key);
+    if (keep) {
+      seen.add(key);
+      // written by an older version (no colour yet) → rewrite it in place
+      if (!(e.description ?? '').includes(CUSTODY_STYLE)) await DeviceCalendar.updateEvent({ ...custodyInput(desired.get(key)!, calendarId), id: e.id });
+    }
     // Stretches that ended before the window are history — leave them alone.
     else if (m[2] >= windowStart || seen.has(key)) {
       await DeviceCalendar.deleteEvent({ id: e.id });

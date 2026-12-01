@@ -45,6 +45,8 @@ export interface DeviceEventInput {
   private?: boolean;
   /** Show as "free" so it doesn't block meeting slots. */
   free?: boolean;
+  /** "#RRGGBB"; on Google calendars the nearest colour of Google's palette is used */
+  color?: string;
 }
 
 export interface DeviceCalendarPlugin {
