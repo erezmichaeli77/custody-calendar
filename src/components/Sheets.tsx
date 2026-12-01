@@ -227,6 +227,8 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const spanDays = Math.max(1, diffDays(startDate, endDate) + 1);
+
   const error =
     !title.trim() ? 'צריך כותרת' : endDate < startDate ? 'תאריך הסיום לפני ההתחלה' : !allDay && startDate === endDate && endTime && endTime <= startTime ? 'שעת הסיום לפני ההתחלה' : null;
 
@@ -343,12 +345,36 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
           <input className="input" type="date" value={endDate} min={startDate} onChange={(e) => e.target.value && setEndDate(e.target.value)} />
         </label>
       </div>
-      <div className="span-chips">
-        {[1, 2, 3, 7].map((n) => (
-          <button key={n} className={`chip ${diffDays(startDate, endDate) + 1 === n ? 'on' : ''}`} onClick={() => setEndDate(addDays(startDate, n - 1))}>
-            {n === 1 ? 'יום אחד' : n === 7 ? 'שבוע' : `${n} ימים`}
+      <div className="span-row">
+        <span className="span-label">משך</span>
+        <div className="stepper" role="group" aria-label="משך האירוע בימים">
+          <button
+            type="button"
+            className="step-btn"
+            aria-label="יום פחות"
+            disabled={spanDays <= 1}
+            onClick={() => {
+              haptic.select();
+              setEndDate(addDays(endDate, -1));
+            }}
+          >
+            −
           </button>
-        ))}
+          <b>{spanDays === 1 ? 'יום אחד' : `${spanDays} ימים`}</b>
+          <button
+            type="button"
+            className="step-btn"
+            aria-label="יום נוסף"
+            disabled={spanDays >= 60}
+            onClick={() => {
+              haptic.select();
+              setEndDate(addDays(endDate, 1));
+            }}
+          >
+            +
+          </button>
+        </div>
+        <span className="span-range">{spanDays === 1 ? formatMedium(startDate) : `${formatMedium(startDate)} – ${formatMedium(endDate)}`}</span>
       </div>
 
       <div className="field switch-field">

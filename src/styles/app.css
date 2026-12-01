@@ -713,8 +713,14 @@ select.input { appearance: none; -webkit-appearance: none; }
 .ip { width: 44px; height: 44px; flex-shrink: 0; border-radius: 13px; font-size: 23px; display: grid; place-items: center; background: var(--surface-2); border: 2px solid transparent; scroll-snap-align: center; transition: transform 0.1s, border-color 0.15s; }
 .ip:active { transform: scale(0.9); }
 .ip.on { border-color: var(--araz); background: color-mix(in srgb, var(--araz) 14%, var(--surface)); transform: scale(1.06); }
-.span-chips { display: flex; gap: 6px; margin: -6px 0 16px; flex-wrap: wrap; }
-.span-chips .chip { padding: 6px 12px; font-size: 12.5px; }
+.span-row { display: flex; align-items: center; gap: 10px; margin: -6px 0 16px; flex-wrap: wrap; }
+.span-label { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.stepper { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
+.stepper b { min-width: 68px; text-align: center; font-size: 14.5px; font-weight: 800; }
+.step-btn { width: 36px; height: 36px; border-radius: 11px; background: var(--surface); box-shadow: var(--shadow-sm); font-size: 20px; font-weight: 700; line-height: 1; display: grid; place-items: center; }
+.step-btn:disabled { opacity: 0.35; }
+.step-btn:active:not(:disabled) { transform: scale(0.92); }
+.span-range { font-size: 12.5px; color: var(--ink-3); }
 .field-row.three { grid-template-columns: 0.8fr 1.4fr 1fr; }
 
 /* ─── birthdays list ───────────────────────────────────────────────── */
@@ -738,4 +744,24 @@ select.input { appearance: none; -webkit-appearance: none; }
   .ebar.single { padding: 0; text-align: center; }
   .ebar.single .ebar-label { display: none; }
   .ebar.single .ebar-icon { margin: 0; font-size: 10.5px; }
+}
+
+/* ─── phone widths (Galaxy S22 = 360pt): give the tiles every pixel ───── */
+@media (max-width: 430px) {
+  .cal-card { margin: 10px 4px 0; padding: 0 3px 6px; border-radius: 20px; }
+  .wk-row, .week { gap: 3px; }
+  .cal-weeks { gap: 3px; }
+  .wk { font-size: 11px; padding: 10px 0 7px; }
+  .tile { min-height: 106px; padding: 6px 4px 30px; border-radius: 11px; }
+  .week .tile { padding-bottom: calc(30px + var(--lanes, 0) * 19px); }
+  .tile-num { font-size: 19px; min-width: 26px; height: 26px; margin: -2px -2px 0; }
+  .tile-heb { font-size: 10.5px; }
+  .tile-heb.rc { font-size: 10px; }
+  .tile-hol { font-size: 10.5px; line-height: 1.2; }
+  .bar { height: 21px; line-height: 21px; font-size: 11.5px; padding-inline: 5px; margin: 0 2px 6px; text-overflow: clip; }
+  .ebar { height: 17px; line-height: 17px; font-size: 10.5px; margin: 0 2px calc(31px + var(--lane, 0) * 19px); }
+  .ebar.single .ebar-icon { font-size: 11.5px; }
+  .tstrip { width: calc(100% - 16px); margin-inline: 8px; }
+  .mpills { padding: 0 8px; }
+  .mhead { padding-inline: 12px; }
 }
