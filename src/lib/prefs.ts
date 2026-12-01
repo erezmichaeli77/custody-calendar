@@ -11,8 +11,8 @@ export interface Prefs {
   nameStyle: 'names' | 'parents';
   /** Phone calendars (personal / work) overlaid on the month. */
   deviceCalendars: { enabled: boolean; selected: string[] };
-  /** Mirror shared events into one Google calendar on this phone. */
-  googleSync: { enabled: boolean; calendarId: string | null };
+  /** Mirror events (and optionally custody stretches) into Google calendars on this phone. */
+  googleSync: { enabled: boolean; calendarIds: string[]; custody: boolean };
   haptics: boolean;
 }
 
@@ -23,7 +23,7 @@ export const DEFAULT_PREFS: Prefs = {
   holidays: DEFAULT_HOLIDAY_PREFS,
   nameStyle: 'names',
   deviceCalendars: { enabled: false, selected: [] },
-  googleSync: { enabled: false, calendarId: null },
+  googleSync: { enabled: false, calendarIds: [], custody: true },
   haptics: true,
 };
 
@@ -34,6 +34,11 @@ export function loadPrefs(): Prefs {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_PREFS;
     const p = JSON.parse(raw) as Partial<Prefs>;
+    // v2.0.0 stored a single target calendar
+    const legacy = p.googleSync as unknown as { calendarId?: string | null } | undefined;
+    if (p.googleSync && !Array.isArray(p.googleSync.calendarIds)) {
+      p.googleSync = { ...DEFAULT_PREFS.googleSync, enabled: !!p.googleSync.enabled, calendarIds: legacy?.calendarId ? [legacy.calendarId] : [] };
+    }
     return {
       ...DEFAULT_PREFS,
       ...p,

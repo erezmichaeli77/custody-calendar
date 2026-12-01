@@ -3,9 +3,9 @@ import art from '../assets/art.webp';
 import { APP_VERSION, icsFeedUrl } from '../config';
 import * as api from '../lib/api';
 import { timeAgo } from '../lib/dates';
-import { reconcileAll } from '../lib/googleSync';
+import { purgeCalendar, reconcileAll } from '../lib/googleSync';
 import { haptic } from '../lib/native';
-import { useCanEdit, useName, useStore } from '../lib/store';
+import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { invalidateDeviceEvents, loadCalendars } from '../lib/useDeviceEvents';
 import { DeviceCalendar, type DeviceCalendarInfo, calendarLabel, isNative, isNoiseCalendar } from '../plugins/deviceCalendar';
 import { Segmented, Toggle } from '../components/Chrome';
@@ -277,29 +277,39 @@ function DeviceCalendarsSection() {
 function GoogleSyncSection() {
   const prefs = useStore((s) => s.prefs);
   const setPrefs = useStore((s) => s.setPrefs);
-  const events = useStore((s) => s.events);
+  const events = useVisibleEvents();
   const toast = useStore((s) => s.toast);
   const [cals, setCals] = useState<DeviceCalendarInfo[]>([]);
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string[] | null>(null);
   const gs = prefs.googleSync;
 
   useEffect(() => {
-    if (!calendarsSupported) return;
+    if (!calendarsSupported || !gs.enabled) return;
     (async () => {
       try {
         if ((await DeviceCalendar.checkPermissions()).calendar !== 'granted') return;
-        setCals((await loadCalendars()).filter((c) => c.writable && !isNoiseCalendar(c)));
+        setCals((await loadCalendars(true)).filter((c) => c.writable && !isNoiseCalendar(c)));
       } catch {
         /* ignore */
       }
     })();
   }, [gs.enabled]);
 
+  const byAccount = useMemo(() => {
+    const m = new Map<string, DeviceCalendarInfo[]>();
+    for (const c of cals) m.set(c.account, [...(m.get(c.account) ?? []), c]);
+    return [...m.entries()];
+  }, [cals]);
+
   if (!calendarsSupported) return null;
+
+  const setGs = (patch: Partial<typeof gs>) => setPrefs({ googleSync: { ...useStore.getState().prefs.googleSync, ...patch } });
 
   const enable = async (v: boolean) => {
     if (!v) {
-      setPrefs({ googleSync: { ...gs, enabled: false } });
+      setGs({ enabled: false });
+      setResult(null);
       return;
     }
     const perm = await DeviceCalendar.requestPermissions().catch(() => ({ calendar: 'denied' as const }));
@@ -309,16 +319,50 @@ function GoogleSyncSection() {
     }
     const list = (await loadCalendars(true)).filter((c) => c.writable && !isNoiseCalendar(c));
     setCals(list);
-    const pick = gs.calendarId && list.some((c) => c.id === gs.calendarId) ? gs.calendarId : (list.find((c) => c.primary && c.account.endsWith('@gmail.com')) ?? list.find((c) => c.primary) ?? list[0])?.id ?? null;
-    setPrefs({ googleSync: { enabled: true, calendarId: pick } });
+    const kept = gs.calendarIds.filter((id) => list.some((c) => c.id === id));
+    const fallback = (list.find((c) => c.primary && c.account.endsWith('@gmail.com')) ?? list.find((c) => c.primary) ?? list[0])?.id;
+    setGs({ enabled: true, calendarIds: kept.length ? kept : fallback ? [fallback] : [] });
+  };
+
+  const toggleCal = async (id: string, on: boolean) => {
+    const ids = new Set(useStore.getState().prefs.googleSync.calendarIds);
+    if (on) ids.add(id);
+    else ids.delete(id);
+    setGs({ calendarIds: [...ids] });
+    setResult(null);
+    if (!on) {
+      const n = await purgeCalendar(id).catch(() => 0);
+      if (n) toast(`הוסרו ${n} פריטים של לוח ראות מהיומן הזה`, 'info');
+    }
+  };
+
+  const toggleCustody = async (v: boolean) => {
+    setGs({ custody: v });
+    setResult(null);
+    if (!v) {
+      let n = 0;
+      for (const id of gs.calendarIds) n += await purgeCalendar(id, 'custody').catch(() => 0);
+      if (n) toast(`ימי הראות הוסרו מ-Google (${n})`, 'info');
+    }
   };
 
   const syncNow = async () => {
     setBusy(true);
+    setResult(null);
     try {
       const r = await reconcileAll(events);
+      const lines: string[] = [];
+      if (r.calendars === 0) lines.push('לא נבחר יומן — סמן לפחות יומן אחד למעלה.');
+      else {
+        lines.push(r.calendars === 1 ? 'יומן אחד' : `${r.calendars} יומנים`);
+        if (r.custodyOn) lines.push(r.custodyCreated + r.custodyRemoved === 0 ? 'ימי ראות: כבר מעודכנים' : `ימי ראות: ${r.custodyCreated} נוספו · ${r.custodyRemoved} הוסרו`);
+        if (r.events === 0) lines.push('אירועים: עוד אין אירועים באפליקציה — כל אירוע שתוסיף יסונכרן אוטומטית');
+        else if (r.created + r.updated + r.removed === 0) lines.push(`אירועים: כל ה-${r.events} כבר מעודכנים`);
+        else lines.push(`אירועים: ${r.created} נוספו · ${r.updated} עודכנו · ${r.removed} הוסרו`);
+      }
+      setResult(lines);
       haptic.success();
-      toast(`סונכרן ל-Google · ${r.created} נוספו · ${r.updated} עודכנו · ${r.removed} הוסרו`, 'success');
+      toast('הסנכרון הושלם — Google יעדכן תוך כמה דקות', 'success');
     } catch (e: any) {
       toast(`הסנכרון נכשל: ${e.message ?? e}`, 'error');
     } finally {
@@ -327,11 +371,11 @@ function GoogleSyncSection() {
   };
 
   return (
-    <Section title="סנכרון ל-Google Calendar" hint="אירועים שתוסיף כאן יופיעו ביומן Google שלך">
+    <Section title="סנכרון ל-Google Calendar" hint="מה שתוסיף כאן יופיע גם ביומן Google">
       <Row
         label={
           <span className="row-icon">
-            <IconGoogle size={18} /> סנכרון האירועים שלי
+            <IconGoogle size={18} /> סנכרון ל-Google
           </span>
         }
       >
@@ -339,21 +383,36 @@ function GoogleSyncSection() {
       </Row>
       {gs.enabled && (
         <>
-          <label className="set-row stack">
-            <span className="set-label">
-              <span>לאיזה יומן</span>
-            </span>
-            <select className="input" value={gs.calendarId ?? ''} onChange={(e) => setPrefs({ googleSync: { ...gs, calendarId: e.target.value || null } })}>
-              {cals.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name === c.account ? c.account : `${c.name} — ${c.account}`}
-                </option>
+          <Row label="גם ימי הראות" hint="אירוע אחד לכל רצף ימים · פרטי · לא חוסם פגישות">
+            <Toggle checked={gs.custody} onChange={toggleCustody} />
+          </Row>
+          <div className="set-sub">לאילו יומנים לסנכרן (אפשר כמה)</div>
+          {byAccount.map(([account, list]) => (
+            <div key={account} className="cal-account">
+              <div className="cal-acc-head">
+                <span className="cal-acc-name">{account}</span>
+                <span className="pill">{calendarLabel(list[0])}</span>
+              </div>
+              {list.map((c) => (
+                <label key={c.id} className="cal-row">
+                  <i className="cal-color" style={{ background: c.color }} />
+                  <span className="cal-name">{c.name}</span>
+                  <input type="checkbox" className="check" checked={gs.calendarIds.includes(c.id)} onChange={(e) => toggleCal(c.id, e.target.checked)} />
+                </label>
               ))}
-            </select>
-          </label>
-          <button className="btn ghost block" disabled={busy || !gs.calendarId} onClick={syncNow}>
-            <IconRefresh size={16} className={busy ? 'spin' : ''} /> {busy ? 'מסנכרן…' : 'סנכרן עכשיו את כל האירועים'}
+            </div>
+          ))}
+          {cals.length === 0 && <div className="set-hint">לא נמצאו יומנים שאפשר לכתוב אליהם. ודא שחשבון Google מסונכרן בטלפון.</div>}
+          <button className="btn ghost block" disabled={busy || gs.calendarIds.length === 0} onClick={syncNow}>
+            <IconRefresh size={16} className={busy ? 'spin' : ''} /> {busy ? 'מסנכרן…' : 'סנכרן עכשיו'}
           </button>
+          {result && (
+            <div className="sync-result">
+              {result.map((l) => (
+                <div key={l}>{l}</div>
+              ))}
+            </div>
+          )}
         </>
       )}
     </Section>

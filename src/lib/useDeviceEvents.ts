@@ -72,7 +72,7 @@ export function useDeviceEvents(from: DateKey, to: DateKey): Map<DateKey, DayDev
         for (const ev of events) {
           if (ev.declined) continue;
           // Skip our own mirrored copies — they're already shown as shared events.
-          if (ev.description?.includes('[cc:')) continue;
+          if (ev.description?.includes('[cc:') || ev.description?.includes('[cc-custody:')) continue;
           const cal = calMap.get(ev.calendarId);
           const item: DayDeviceEvent = {
             ...ev,

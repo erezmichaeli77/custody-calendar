@@ -196,6 +196,10 @@ public class DeviceCalendarPlugin extends Plugin {
         v.put(Events.ALL_DAY, allDay ? 1 : 0);
         v.put(Events.EVENT_TIMEZONE, tz);
         if (allDay) v.put(Events.EVENT_END_TIMEZONE, "UTC");
+        // Private: people who share this calendar (e.g. colleagues on a work
+        // calendar) see only that the slot exists, not the title or details.
+        if (Boolean.TRUE.equals(call.getBoolean("private", false))) v.put(Events.ACCESS_LEVEL, Events.ACCESS_PRIVATE);
+        v.put(Events.AVAILABILITY, Boolean.TRUE.equals(call.getBoolean("free", false)) ? Events.AVAILABILITY_FREE : Events.AVAILABILITY_BUSY);
         return v;
     }
 

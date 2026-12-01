@@ -9,6 +9,7 @@ import * as api from './lib/api';
 import { todayKey } from './lib/dates';
 import { applySystemBars } from './lib/native';
 import { useStore } from './lib/store';
+import { reconcileCustody } from './lib/googleSync';
 import { invalidateDeviceEvents } from './lib/useDeviceEvents';
 import { AgendaScreen } from './screens/AgendaScreen';
 import { LogScreen } from './screens/LogScreen';
@@ -95,10 +96,26 @@ function useLifecycle() {
       }),
     );
 
+    // Keep the custody stretches in Google in step with every change
+    // (made here, from the log's revert, or arriving via realtime).
+    let custodyTimer: number | undefined;
+    let lastOverrides = s().overrides;
+    const unsubOverrides = useStore.subscribe((st) => {
+      if (st.overrides === lastOverrides) return;
+      lastOverrides = st.overrides;
+      window.clearTimeout(custodyTimer);
+      custodyTimer = window.setTimeout(() => {
+        const g = s().prefs.googleSync;
+        if (s().isEditor && s().prefs.editorMode && g.enabled && g.custody) reconcileCustody().catch(() => {});
+      }, 3000);
+    });
+
     SplashScreen.hide().catch(() => {});
 
     return () => {
       window.clearInterval(tick);
+      window.clearTimeout(custodyTimer);
+      unsubOverrides();
       api.unsubscribe();
       subs.forEach((p) => p.then((h) => h.remove()));
     };

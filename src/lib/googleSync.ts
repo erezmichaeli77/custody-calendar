@@ -1,20 +1,33 @@
 import type { SharedEvent } from './api';
-import { addDays, parseKey, todayKey } from './dates';
+import { type Owner, type OverrideMap, ownerOf } from './custody';
+import { type DateKey, addDays, parseKey, todayKey } from './dates';
 import { DeviceCalendar, type DeviceEventInput } from '../plugins/deviceCalendar';
-import { useStore } from './store';
+import { displayName, useStore } from './store';
 
 /**
- * Mirrors shared events into one Google calendar on the editor's phone.
+ * Mirrors the editor's data into one or more Google calendars on the phone.
  * Android's calendar sync adapter then pushes them to Google Calendar.
  *
- * Every mirrored event carries a marker "[cc:<uuid>]" in its description so
- * the link survives re-installs and can be reconciled at any time.
+ *  • Events  — every app event, tagged "[cc:<uuid>]" in its description.
+ *  • Custody — one all-day event per stretch with the same parent
+ *              ("🏠 אצל ארז", 3 days), tagged "[cc-custody:<start>:<end>:<owner>]".
+ *
+ * Everything written is marked private (colleagues on a shared work calendar
+ * see only "busy"/nothing) and custody stretches are "free" so they never
+ * block meeting slots. The tags make the sync idempotent: "Sync now" can
+ * always reconcile from scratch.
  */
 
-const MAP_KEY = 'cc.gsync.map';
-type SyncMap = Record<string, { deviceId: string; calendarId: string; stamp: string }>;
+const MAP_KEY = 'cc.gsync.map.v2';
+type SyncMap = Record<string, { deviceId: string; stamp: string }>; // key: `${eventId}@${calendarId}`
 
-const marker = (id: string) => `[cc:${id}]`;
+const EVENT_TAG = '[cc:';
+const CUSTODY_TAG = '[cc-custody:';
+const eventMarker = (id: string) => `${EVENT_TAG}${id}]`;
+
+/** Custody window kept in Google: from ~1 month back to ~6 months ahead. */
+const CUSTODY_BACK_DAYS = 31;
+const CUSTODY_AHEAD_DAYS = 190;
 
 function readMap(): SyncMap {
   try {
@@ -41,51 +54,80 @@ const CATEGORY_EMOJI: Record<string, string> = {
   other: '📌',
 };
 
-function toInput(ev: SharedEvent, calendarId: string): DeviceEventInput {
-  const desc = [ev.notes?.trim(), `— לוח ראות ${marker(ev.id)}`].filter(Boolean).join('\n\n');
+function utcMidnight(key: DateKey): number {
+  const { y, m, d } = parseKey(key);
+  return Date.UTC(y, m, d);
+}
+
+function eventInput(ev: SharedEvent, calendarId: string): DeviceEventInput {
+  const description = [ev.notes?.trim(), `— לוח ראות ${eventMarker(ev.id)}`].filter(Boolean).join('\n\n');
   const title = `${CATEGORY_EMOJI[ev.category] ?? ''} ${ev.title}`.trim();
+  const base = { calendarId, title, description, location: ev.location ?? undefined, private: true };
   if (!ev.start_time) {
-    const s = parseKey(ev.start_date);
-    const e = parseKey(addDays(ev.end_date, 1));
-    return {
-      calendarId,
-      title,
-      description: desc,
-      location: ev.location ?? undefined,
-      allDay: true,
-      start: Date.UTC(s.y, s.m, s.d),
-      end: Date.UTC(e.y, e.m, e.d),
-      timeZone: 'UTC',
-    };
+    return { ...base, allDay: true, start: utcMidnight(ev.start_date), end: utcMidnight(addDays(ev.end_date, 1)), timeZone: 'UTC' };
   }
   const s = parseKey(ev.start_date);
   const [sh, sm] = ev.start_time.split(':').map(Number);
   const start = new Date(s.y, s.m, s.d, sh, sm).getTime();
-  let end: number;
+  let end = start + 3_600_000;
   if (ev.end_time) {
     const e = parseKey(ev.end_date);
     const [eh, em] = ev.end_time.split(':').map(Number);
-    end = new Date(e.y, e.m, e.d, eh, em).getTime();
-    if (end <= start) end = start + 3_600_000;
-  } else {
-    end = start + 3_600_000;
+    const t = new Date(e.y, e.m, e.d, eh, em).getTime();
+    if (t > start) end = t;
   }
+  return { ...base, allDay: false, start, end, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jerusalem' };
+}
+
+interface Run {
+  start: DateKey;
+  end: DateKey;
+  owner: Owner;
+}
+
+const runKey = (r: Run) => `${r.start}:${r.end}:${r.owner}`;
+
+function custodyRuns(overrides: OverrideMap): Run[] {
+  const today = todayKey();
+  // Snap the window to whole stretches so keys stay stable as days pass.
+  let from = addDays(today, -CUSTODY_BACK_DAYS);
+  for (let i = 0; i < 60 && ownerOf(addDays(from, -1), overrides) === ownerOf(from, overrides); i++) from = addDays(from, -1);
+  let to = addDays(today, CUSTODY_AHEAD_DAYS);
+  for (let i = 0; i < 60 && ownerOf(addDays(to, 1), overrides) === ownerOf(to, overrides); i++) to = addDays(to, 1);
+
+  const runs: Run[] = [];
+  let cur: Run | null = null;
+  for (let k = from; k <= to; k = addDays(k, 1)) {
+    const o = ownerOf(k, overrides);
+    if (cur && cur.owner === o) cur.end = k;
+    else {
+      cur = { start: k, end: k, owner: o };
+      runs.push(cur);
+    }
+  }
+  return runs;
+}
+
+function custodyInput(r: Run, calendarId: string): DeviceEventInput {
+  const { names } = useStore.getState();
+  const name = displayName(r.owner, names, 'names');
   return {
     calendarId,
-    title,
-    description: desc,
-    location: ev.location ?? undefined,
-    allDay: false,
-    start,
-    end,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jerusalem',
+    title: `🏠 אצל ${name}`,
+    description: `לוח ראות — הילדים אצל ${name}\n${CUSTODY_TAG}${runKey(r)}]`,
+    allDay: true,
+    start: utcMidnight(r.start),
+    end: utcMidnight(addDays(r.end, 1)),
+    timeZone: 'UTC',
+    private: true,
+    free: true,
   };
 }
 
-function target(): string | null {
-  const { prefs } = useStore.getState();
-  if (!prefs.googleSync.enabled || !prefs.googleSync.calendarId) return null;
-  return prefs.googleSync.calendarId;
+function targets(): string[] {
+  const { prefs, isEditor } = useStore.getState();
+  if (!isEditor || !prefs.editorMode || !prefs.googleSync.enabled) return [];
+  return prefs.googleSync.calendarIds;
 }
 
 async function permitted(): Promise<boolean> {
@@ -96,92 +138,169 @@ async function permitted(): Promise<boolean> {
   }
 }
 
-async function findDeviceId(ev: SharedEvent, calendarId: string, map: SyncMap): Promise<string | null> {
-  const known = map[ev.id];
-  if (known && known.calendarId === calendarId) return known.deviceId;
-  const found = await DeviceCalendar.findEvents({ calendarId, marker: marker(ev.id) });
-  return found.events[0]?.id ?? null;
+// ─── Events ─────────────────────────────────────────────────────────────────
+
+async function upsertEvent(ev: SharedEvent, calendarId: string, map: SyncMap) {
+  const key = `${ev.id}@${calendarId}`;
+  const input = eventInput(ev, calendarId);
+  let id: string | null = map[key]?.deviceId ?? null;
+  if (!id) id = (await DeviceCalendar.findEvents({ calendarId, marker: eventMarker(ev.id) })).events[0]?.id ?? null;
+  if (id && (await DeviceCalendar.updateEvent({ ...input, id })).updated === 0) id = null;
+  if (!id) id = (await DeviceCalendar.createEvent(input)).id;
+  map[key] = { deviceId: id, stamp: ev.updated_at };
 }
 
-/** Create or update the Google copy of one event. Returns true if it synced. */
-export async function syncEvent(ev: SharedEvent): Promise<boolean> {
-  const calendarId = target();
-  if (!calendarId || !(await permitted())) return false;
+/** Create or update the Google copies of one event. Returns how many calendars got it. */
+export async function syncEvent(ev: SharedEvent): Promise<number> {
+  const cals = targets();
+  if (!cals.length || !(await permitted())) return 0;
   const map = readMap();
-  const input = toInput(ev, calendarId);
-  let deviceId = await findDeviceId(ev, calendarId, map);
-  if (deviceId) {
-    const r = await DeviceCalendar.updateEvent({ ...input, id: deviceId });
-    if (r.updated === 0) deviceId = null;
-  }
-  if (!deviceId) deviceId = (await DeviceCalendar.createEvent(input)).id;
-  map[ev.id] = { deviceId, calendarId, stamp: ev.updated_at };
+  for (const cal of cals) await upsertEvent(ev, cal, map);
   writeMap(map);
-  return true;
+  return cals.length;
 }
 
 export async function unsyncEvent(id: string): Promise<void> {
-  const calendarId = target();
-  if (!calendarId || !(await permitted())) return;
+  const cals = targets();
+  if (!cals.length || !(await permitted())) return;
   const map = readMap();
-  const ids = new Set<string>();
-  if (map[id]) ids.add(map[id].deviceId);
-  const found = await DeviceCalendar.findEvents({ calendarId, marker: marker(id) });
-  found.events.forEach((e) => ids.add(e.id));
-  for (const deviceId of ids) await DeviceCalendar.deleteEvent({ id: deviceId });
-  delete map[id];
+  for (const cal of cals) {
+    const found = await DeviceCalendar.findEvents({ calendarId: cal, marker: eventMarker(id) });
+    for (const e of found.events) await DeviceCalendar.deleteEvent({ id: e.id });
+    delete map[`${id}@${cal}`];
+  }
   writeMap(map);
 }
 
-/**
- * Full reconcile: every current/future shared event gets an up-to-date Google
- * copy, and Google copies of events that were deleted are removed.
- */
-export async function reconcileAll(events: SharedEvent[]): Promise<{ created: number; updated: number; removed: number }> {
-  const calendarId = target();
-  const res = { created: 0, updated: 0, removed: 0 };
-  if (!calendarId || !(await permitted())) return res;
+// ─── Custody ────────────────────────────────────────────────────────────────
 
+async function reconcileCustodyIn(calendarId: string, overrides: OverrideMap) {
+  const res = { created: 0, removed: 0 };
+  const runs = custodyRuns(overrides);
+  const windowStart = runs[0]?.start ?? todayKey();
+  const desired = new Map(runs.map((r) => [runKey(r), r]));
+
+  const existing = await DeviceCalendar.findEvents({ calendarId, marker: CUSTODY_TAG });
+  const seen = new Set<string>();
+  for (const e of existing.events) {
+    const m = /\[cc-custody:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):(araz|hila)\]/.exec(e.description ?? '');
+    if (!m) continue;
+    const key = `${m[1]}:${m[2]}:${m[3]}`;
+    const keep = desired.has(key) && !seen.has(key);
+    if (keep) seen.add(key);
+    // Stretches that ended before the window are history — leave them alone.
+    else if (m[2] >= windowStart || seen.has(key)) {
+      await DeviceCalendar.deleteEvent({ id: e.id });
+      res.removed++;
+    }
+  }
+  for (const [key, r] of desired) {
+    if (seen.has(key)) continue;
+    await DeviceCalendar.createEvent(custodyInput(r, calendarId));
+    res.created++;
+  }
+  return res;
+}
+
+/** Keep the custody stretches in every target calendar up to date. */
+export async function reconcileCustody(): Promise<{ created: number; removed: number }> {
+  const total = { created: 0, removed: 0 };
+  const { prefs, overrides } = useStore.getState();
+  const cals = targets();
+  if (!prefs.googleSync.custody || !cals.length || !(await permitted())) return total;
+  for (const cal of cals) {
+    const r = await reconcileCustodyIn(cal, overrides);
+    total.created += r.created;
+    total.removed += r.removed;
+  }
+  return total;
+}
+
+// ─── Full reconcile ("Sync now") ────────────────────────────────────────────
+
+export interface SyncReport {
+  calendars: number;
+  events: number; // events considered
+  created: number;
+  updated: number;
+  removed: number;
+  custodyCreated: number;
+  custodyRemoved: number;
+  custodyOn: boolean;
+}
+
+export async function reconcileAll(events: SharedEvent[]): Promise<SyncReport> {
+  const cals = targets();
+  const { prefs } = useStore.getState();
   const since = addDays(todayKey(), -30);
   const relevant = events.filter((e) => e.end_date >= since);
+  const rep: SyncReport = { calendars: cals.length, events: relevant.length, created: 0, updated: 0, removed: 0, custodyCreated: 0, custodyRemoved: 0, custodyOn: prefs.googleSync.custody };
+  if (!cals.length || !(await permitted())) return rep;
+
   const map = readMap();
-
-  // All copies we own in the target calendar
-  const ours = await DeviceCalendar.findEvents({ calendarId, marker: '[cc:' });
-  const byEventId = new Map<string, string[]>();
-  for (const d of ours.events) {
-    const m = /\[cc:([0-9a-f-]{36})\]/.exec(d.description ?? '');
-    if (!m) continue;
-    byEventId.set(m[1], [...(byEventId.get(m[1]) ?? []), d.id]);
-  }
-
-  for (const ev of relevant) {
-    const copies = byEventId.get(ev.id) ?? [];
-    const input = toInput(ev, calendarId);
-    if (copies.length === 0) {
-      const { id } = await DeviceCalendar.createEvent(input);
-      map[ev.id] = { deviceId: id, calendarId, stamp: ev.updated_at };
-      res.created++;
-    } else {
-      const [keep, ...dupes] = copies;
-      if (map[ev.id]?.stamp !== ev.updated_at || map[ev.id]?.deviceId !== keep) {
-        await DeviceCalendar.updateEvent({ ...input, id: keep });
-        res.updated++;
-      }
-      for (const d of dupes) await DeviceCalendar.deleteEvent({ id: d });
-      map[ev.id] = { deviceId: keep, calendarId, stamp: ev.updated_at };
-    }
-    byEventId.delete(ev.id);
-  }
-
-  // Leftover copies whose shared event no longer exists
   const alive = new Set(events.map((e) => e.id));
-  for (const [id, copies] of byEventId) {
-    if (alive.has(id)) continue; // old past event — leave it
-    for (const d of copies) await DeviceCalendar.deleteEvent({ id: d });
-    delete map[id];
-    res.removed++;
+
+  for (const cal of cals) {
+    const ours = await DeviceCalendar.findEvents({ calendarId: cal, marker: EVENT_TAG });
+    const byEventId = new Map<string, string[]>();
+    for (const d of ours.events) {
+      const m = /\[cc:([0-9a-f-]{36})\]/.exec(d.description ?? '');
+      if (m) byEventId.set(m[1], [...(byEventId.get(m[1]) ?? []), d.id]);
+    }
+
+    for (const ev of relevant) {
+      const key = `${ev.id}@${cal}`;
+      const copies = byEventId.get(ev.id) ?? [];
+      const input = eventInput(ev, cal);
+      if (copies.length === 0) {
+        map[key] = { deviceId: (await DeviceCalendar.createEvent(input)).id, stamp: ev.updated_at };
+        rep.created++;
+      } else {
+        const [keep, ...dupes] = copies;
+        if (map[key]?.stamp !== ev.updated_at || map[key]?.deviceId !== keep) {
+          await DeviceCalendar.updateEvent({ ...input, id: keep });
+          rep.updated++;
+        }
+        for (const d of dupes) await DeviceCalendar.deleteEvent({ id: d });
+        map[key] = { deviceId: keep, stamp: ev.updated_at };
+      }
+      byEventId.delete(ev.id);
+    }
+
+    // Copies of events that were deleted in the app
+    for (const [id, copies] of byEventId) {
+      if (alive.has(id)) continue; // older past event — keep
+      for (const d of copies) await DeviceCalendar.deleteEvent({ id: d });
+      delete map[`${id}@${cal}`];
+      rep.removed++;
+    }
   }
   writeMap(map);
-  return res;
+
+  if (prefs.googleSync.custody) {
+    const c = await reconcileCustody();
+    rep.custodyCreated = c.created;
+    rep.custodyRemoved = c.removed;
+  }
+  return rep;
+}
+
+/** Remove everything this app wrote into a calendar (used when it's unticked). */
+export async function purgeCalendar(calendarId: string, what: 'all' | 'custody' = 'all'): Promise<number> {
+  if (!(await permitted())) return 0;
+  let n = 0;
+  const tags = what === 'custody' ? [CUSTODY_TAG] : [EVENT_TAG, CUSTODY_TAG];
+  for (const tag of tags) {
+    const found = await DeviceCalendar.findEvents({ calendarId, marker: tag });
+    for (const e of found.events) {
+      await DeviceCalendar.deleteEvent({ id: e.id });
+      n++;
+    }
+  }
+  if (what === 'all') {
+    const map = readMap();
+    for (const k of Object.keys(map)) if (k.endsWith(`@${calendarId}`)) delete map[k];
+    writeMap(map);
+  }
+  return n;
 }

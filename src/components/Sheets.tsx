@@ -278,7 +278,7 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
         notes: notes.trim() || null,
       });
       haptic.success();
-      let synced = false;
+      let synced = 0;
       try {
         synced = await syncEvent(saved);
       } catch {

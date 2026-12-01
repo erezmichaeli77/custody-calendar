@@ -41,6 +41,10 @@ export interface DeviceEventInput {
   end: number; // exclusive
   allDay: boolean;
   timeZone?: string;
+  /** Google "private" visibility — others sharing the calendar see only busy/free. */
+  private?: boolean;
+  /** Show as "free" so it doesn't block meeting slots. */
+  free?: boolean;
 }
 
 export interface DeviceCalendarPlugin {
@@ -58,6 +62,7 @@ export interface DeviceCalendarPlugin {
 /** Browser stand-in so the UI can be developed and tested outside Android. */
 class DeviceCalendarWeb extends WebPlugin implements DeviceCalendarPlugin {
   private granted = false;
+  private seq = 0;
   private store: (DeviceEventInput & { id: string })[] = [];
 
   private calendars: DeviceCalendarInfo[] = [
@@ -99,7 +104,7 @@ class DeviceCalendarWeb extends WebPlugin implements DeviceCalendarPlugin {
     return { events };
   }
   async createEvent(o: DeviceEventInput) {
-    const id = `m${Date.now()}${Math.round(Math.random() * 1000)}`;
+    const id = `m${++this.seq}`;
     this.store.push({ ...o, id });
     return { id };
   }
