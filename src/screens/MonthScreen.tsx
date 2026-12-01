@@ -1,14 +1,13 @@
 import { AnimatePresence, motion, type PanInfo } from 'motion/react';
 import { memo, useMemo, useRef, useState } from 'react';
 import type { SharedEvent } from '../lib/api';
-import { type Owner, type OverrideMap, countOwners, isChanged, nextHandover, ownerOf, streak } from '../lib/custody';
+import { type Owner, type OverrideMap, countOwners, isChanged, nextHandover, ownerOf } from '../lib/custody';
 import {
   type DateKey,
   type MonthRef,
   MONTHS_HE,
+  WEEKDAYS_HE,
   WEEKDAYS_SHORT_HE,
-  addDays,
-  formatMedium,
   monthGrid,
   monthOf,
   parseKey,
@@ -21,7 +20,7 @@ import { type Holiday, hebrewDate, hebrewMonthSpan, holidaysOn } from '../lib/he
 import { haptic } from '../lib/native';
 import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { type DayDeviceEvent, useDeviceEvents } from '../lib/useDeviceEvents';
-import { IconChevronLeft, IconChevronRight, IconCloudOff, IconEdit, IconPlus, IconSelect, IconShare, IconX } from '../components/Icons';
+import { IconChevronLeft, IconChevronRight, IconCloudOff, IconPlus, IconSelect, IconShare, IconX } from '../components/Icons';
 
 export function MonthScreen() {
   const month = useStore((s) => s.month);
@@ -85,18 +84,21 @@ export function MonthScreen() {
   const inMonthKeys = cells.filter((c) => c.inMonth).map((c) => c.key);
   const counts = countOwners(inMonthKeys, overrides);
   const changedCount = inMonthKeys.filter((k) => isChanged(k, overrides)).length;
+  const hasHoliday = inMonthKeys.some((k) => holidaysOn(k, prefs.holidays).length > 0);
+  const weeks = useMemo(() => Array.from({ length: cells.length / 7 }, (_, r) => cells.slice(r * 7, r * 7 + 7)), [cells]);
+  const name = useName();
 
   return (
     <div className="screen month-screen">
       <MonthHeader month={month} onPrev={() => go(-1)} onNext={() => go(1)} onToday={goToday} isCurrent={sameMonth(month, monthOf(today))} />
 
-      <TodayHero />
+      <TodayStrip />
 
-      <MonthBalance counts={counts} changed={changedCount} />
+      <MonthPills counts={counts} changed={canEdit ? changedCount : 0} hasHoliday={hasHoliday} />
 
       <section className="cal-card" aria-label={`${MONTHS_HE[month.m]} ${month.y}`}>
         <div className="wk-row">
-          {WEEKDAYS_SHORT_HE.map((d, i) => (
+          {WEEKDAYS_HE.map((d, i) => (
             <div key={d} className={`wk ${i >= 5 ? 'wk-end' : ''}`}>
               {d}
             </div>
@@ -106,7 +108,7 @@ export function MonthScreen() {
           <AnimatePresence initial={false} custom={dir} mode="popLayout">
             <motion.div
               key={`${month.y}-${month.m}`}
-              className="cal-grid"
+              className="cal-weeks"
               custom={dir}
               variants={{
                 enter: (d: number) => ({ x: d > 0 ? '-40%' : d < 0 ? '40%' : 0, opacity: 0 }),
@@ -124,30 +126,47 @@ export function MonthScreen() {
               onDragStart={() => (dragging.current = true)}
               onDragEnd={onDragEnd}
             >
-              {cells.map((c) => (
-                <DayCell
-                  key={c.key}
-                  date={c.key}
-                  inMonth={c.inMonth}
-                  isToday={c.key === today}
-                  isPast={c.key < today}
-                  overrides={overrides}
-                  shared={shared.get(c.key)}
-                  device={device.get(c.key)}
-                  holidays={holidaysOn(c.key, prefs.holidays)}
-                  showHeb={prefs.showHebrewDates}
-                  selected={selSet.has(c.key)}
-                  selecting={selecting}
-                  onTap={onDay}
-                  onLong={onLongDay}
-                />
+              {weeks.map((week, r) => (
+                <div className="week" key={r}>
+                  {week.map((c, i) =>
+                    c.inMonth ? (
+                      <Tile
+                        key={c.key}
+                        col={i + 1}
+                        date={c.key}
+                        isToday={c.key === today}
+                        isPast={c.key < today}
+                        overrides={overrides}
+                        shared={shared.get(c.key)}
+                        device={device.get(c.key)}
+                        holidays={holidaysOn(c.key, prefs.holidays)}
+                        showHeb={prefs.showHebrewDates}
+                        selected={selSet.has(c.key)}
+                        onTap={onDay}
+                        onLong={onLongDay}
+                      />
+                    ) : (
+                      <div key={c.key} className="tile ghost" style={{ gridColumn: i + 1 }} aria-hidden="true">
+                        <span className="tile-num">{parseKey(c.key).d}</span>
+                      </div>
+                    ),
+                  )}
+                  {stretches(week, overrides).map((run) => (
+                    <div
+                      key={run.from}
+                      className={`bar o-${run.owner} ${week[run.to].key < today ? 'past' : ''}`}
+                      style={{ gridColumn: `${run.from + 1} / ${run.to + 2}` }}
+                      aria-hidden="true"
+                    >
+                      {name(run.owner)}
+                    </div>
+                  ))}
+                </div>
               ))}
             </motion.div>
           </AnimatePresence>
         </div>
       </section>
-
-      <Legend />
 
       {canEdit && !selecting && (
         <div className="fab-row">
@@ -210,126 +229,97 @@ function MonthHeader({ month, onPrev, onNext, onToday, isCurrent }: { month: Mon
   );
 }
 
-export function TodayHero() {
+/**
+ * Slim "today" strip: who has the kids today and when the next handover is.
+ * One row, so the calendar keeps most of the screen. Tap → today's details.
+ */
+export function TodayStrip() {
   const today = useStore((s) => s.today);
   const overrides = useStore((s) => s.overrides);
-  const events = useVisibleEvents();
   const holidayPrefs = useStore((s) => s.prefs.holidays);
   const openSheet = useStore((s) => s.openSheet);
   const name = useName();
 
   const owner = ownerOf(today, overrides);
-  const st = streak(today, overrides);
   const next = nextHandover(today, overrides);
   const heb = hebrewDate(today);
   const hol = holidaysOn(today, holidayPrefs)[0];
-  const todays = eventsByDay(events, today, today).get(today) ?? [];
   const { d, m } = parseKey(today);
 
-  const progress = st.length > 0 ? (st.index + 1) / st.length : 1;
-  const R = 30;
-  const C = 2 * Math.PI * R;
-
-  let countText = '';
-  let countSub = '';
-  if (next) {
-    if (next.inDays === 1) {
-      countText = 'מחר';
-      countSub = `אצל ${name(next.to)}`;
-    } else if (next.inDays === 2) {
-      countText = 'מחרתיים';
-      countSub = `אצל ${name(next.to)}`;
-    } else {
-      countText = String(next.inDays);
-      countSub = `ימים עד ${name(next.to)}`;
-    }
-  }
+  let when = '';
+  if (next) when = next.inDays === 1 ? 'מחר' : next.inDays === 2 ? 'מחרתיים' : `בעוד ${next.inDays} ימים`;
 
   return (
-    <motion.button
-      className={`hero o-${owner}`}
-      onClick={() => openSheet({ kind: 'day', date: today })}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35 }}
-      layout
-    >
-      <span className="hero-glow" />
-      <div className="hero-main">
-        <div className="hero-label">היום אצל</div>
-        <div className="hero-name">{name(owner)}</div>
-        <div className="hero-date">
+    <button className={`tstrip o-${owner}`} onClick={() => openSheet({ kind: 'day', date: today })} aria-label={`היום אצל ${name(owner)}`}>
+      <span className="ts-avatar">{name(owner).slice(0, 1)}</span>
+      <span className="ts-main">
+        <span className="ts-title">
+          היום אצל <b>{name(owner)}</b>
+        </span>
+        <span className="ts-date">
           {WEEKDAYS_SHORT_HE[weekday(today)]} {d} ב{MONTHS_HE[m]} · {heb.full}
-        </div>
-        {(hol || todays.length > 0) && (
-          <div className="hero-chips">
-            {hol && <span className="hero-chip">✨ {hol.short}</span>}
-            {todays.slice(0, 2).map((e) => (
-              <span key={e.id} className="hero-chip">
-                {categoryMeta(e.category).emoji} {e.title}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+          {hol ? ` · ${hol.short}` : ''}
+        </span>
+      </span>
       {next && (
-        <div className="hero-side">
-          <svg className="hero-ring" width="76" height="76" viewBox="0 0 76 76" aria-hidden="true">
-            <circle cx="38" cy="38" r={R} className="ring-track" />
-            <motion.circle
-              cx="38"
-              cy="38"
-              r={R}
-              className="ring-fill"
-              strokeDasharray={C}
-              initial={{ strokeDashoffset: C }}
-              animate={{ strokeDashoffset: C * (1 - progress) }}
-              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              transform="rotate(-90 38 38)"
-            />
-          </svg>
-          <div className="hero-count">
-            <span className={`hero-count-num ${countText.length > 2 ? 'word' : ''}`}>{countText}</span>
-          </div>
-          <div className="hero-count-sub">{countSub}</div>
-          <div className="hero-count-date">{formatMedium(next.date)}</div>
-        </div>
+        <span className="ts-next">
+          <small>{when}</small>
+          <span>
+            ← <b>{name(next.to)}</b>
+          </span>
+        </span>
       )}
-    </motion.button>
+    </button>
   );
 }
 
-function MonthBalance({ counts, changed }: { counts: Record<Owner, number>; changed: number }) {
+/** Consecutive days with the same parent inside one week row (current month only). */
+function stretches(week: { key: DateKey; inMonth: boolean }[], overrides: OverrideMap) {
+  const out: { from: number; to: number; owner: Owner }[] = [];
+  let i = 0;
+  while (i < 7) {
+    if (!week[i].inMonth) {
+      i++;
+      continue;
+    }
+    const owner = ownerOf(week[i].key, overrides);
+    let j = i;
+    while (j + 1 < 7 && week[j + 1].inMonth && ownerOf(week[j + 1].key, overrides) === owner) j++;
+    out.push({ from: i, to: j, owner });
+    i = j + 1;
+  }
+  return out;
+}
+
+function MonthPills({ counts, changed, hasHoliday }: { counts: Record<Owner, number>; changed: number; hasHoliday: boolean }) {
   const name = useName();
-  const total = counts.araz + counts.hila || 1;
   return (
-    <section className="balance">
-      <div className="balance-labels">
-        <span className="bl o-araz">
+    <section className="mpills">
+      {(['araz', 'hila'] as Owner[]).map((o) => (
+        <span key={o} className={`mpill o-${o}`}>
           <i />
-          {name('araz')} <b>{counts.araz}</b>
+          {name(o)} · <b>{counts[o]}</b> ימים
         </span>
-        {changed > 0 && (
-          <span className="bl-changed">
-            <IconEdit size={12} /> {changed} שינויים החודש
-          </span>
-        )}
-        <span className="bl o-hila">
-          {name('hila')} <b>{counts.hila}</b>
+      ))}
+      {hasHoliday && (
+        <span className="mpill gold">
           <i />
+          חג
         </span>
-      </div>
-      <div className="balance-bar">
-        <motion.span className="seg-araz" animate={{ width: `${(counts.araz / total) * 100}%` }} transition={{ type: 'spring', damping: 30, stiffness: 200 }} />
-        <motion.span className="seg-hila" animate={{ width: `${(counts.hila / total) * 100}%` }} transition={{ type: 'spring', damping: 30, stiffness: 200 }} />
-      </div>
+      )}
+      {changed > 0 && (
+        <span className="mpill muted">
+          <i />
+          {changed === 1 ? 'יום אחד שונה' : `${changed} ימים שונו`}
+        </span>
+      )}
     </section>
   );
 }
 
-interface CellProps {
+interface TileProps {
+  col: number;
   date: DateKey;
-  inMonth: boolean;
   isToday: boolean;
   isPast: boolean;
   overrides: OverrideMap;
@@ -338,23 +328,13 @@ interface CellProps {
   holidays: Holiday[];
   showHeb: boolean;
   selected: boolean;
-  selecting: boolean;
   onTap: (k: DateKey) => void;
   onLong: (k: DateKey) => void;
 }
 
-const DayCell = memo(function DayCell(p: CellProps) {
+const Tile = memo(function Tile(p: TileProps) {
   const name = useName();
   const owner = ownerOf(p.date, p.overrides);
-  const prev = ownerOf(addDays(p.date, -1), p.overrides);
-  const next = ownerOf(addDays(p.date, 1), p.overrides);
-  const wd = weekday(p.date);
-  // A new month (or week row) always starts a new visible stretch.
-  const { m: thisMonth } = parseKey(p.date);
-  const runStart = prev !== owner || wd === 0 || parseKey(addDays(p.date, -1)).m !== thisMonth;
-  const runEnd = next !== owner || wd === 6 || parseKey(addDays(p.date, 1)).m !== thisMonth;
-  // Name on every stretch start, and always on today so it's never just a bare bar.
-  const showName = p.inMonth && (runStart || p.isToday);
   const changed = isChanged(p.date, p.overrides);
   const { d } = parseKey(p.date);
   const heb = p.showHeb ? hebrewDate(p.date) : null;
@@ -364,7 +344,6 @@ const DayCell = memo(function DayCell(p: CellProps) {
   const timer = useRef<number | null>(null);
   const longFired = useRef(false);
   const origin = useRef<{ x: number; y: number } | null>(null);
-
   const start = (e: React.PointerEvent) => {
     longFired.current = false;
     origin.current = { x: e.clientX, y: e.clientY };
@@ -381,21 +360,12 @@ const DayCell = memo(function DayCell(p: CellProps) {
   const sharedList = p.shared ?? [];
   const deviceList = p.device ?? [];
   const chips = sharedList.slice(0, 2);
-  const extra = sharedList.length - chips.length;
+  const more = sharedList.length - chips.length + Math.max(0, deviceList.length - 3);
 
   return (
     <button
-      className={[
-        'day',
-        `o-${owner}`,
-        p.inMonth ? '' : 'out',
-        p.isToday ? 'today' : '',
-        p.isPast && !p.isToday ? 'past' : '',
-        p.selected ? 'sel' : '',
-        p.selecting ? 'selecting' : '',
-        dayOff ? 'dayoff' : '',
-        wd >= 5 ? 'weekend' : '',
-      ].join(' ')}
+      className={['tile', `o-${owner}`, p.isToday ? 'today' : '', p.isPast && !p.isToday ? 'past' : '', p.selected ? 'sel' : '', dayOff ? 'dayoff' : ''].join(' ')}
+      style={{ gridColumn: p.col }}
       onClick={() => {
         if (longFired.current) return;
         p.onTap(p.date);
@@ -409,64 +379,39 @@ const DayCell = memo(function DayCell(p: CellProps) {
       onPointerLeave={cancel}
       onPointerCancel={cancel}
       onContextMenu={(e) => e.preventDefault()}
-      aria-label={`${d} — ${name(owner)}${hol ? ` · ${hol.title}` : ''}`}
+      aria-label={`${d} — ${name(owner)}${hol ? ` · ${hol.title}` : ''}${changed ? ' · שונה מהלוח הקבוע' : ''}`}
     >
-      <div className="day-top">
-        <span className="day-num">{d}</span>
-        {heb && <span className={`day-heb ${heb.day === 'א׳' ? 'rc' : ''}`}>{heb.day === 'א׳' ? heb.month : heb.day}</span>}
+      <div className="tile-top">
+        <span className="tile-num">{d}</span>
+        {changed && <i className="tile-flag" />}
+        {heb && <span className={`tile-heb ${heb.day === 'א׳' ? 'rc' : ''}`}>{heb.day === 'א׳' ? heb.month : heb.day}</span>}
       </div>
-      {hol && <div className={`day-hol k-${hol.kind}`}>{hol.short}</div>}
-      <div className="day-evs">
-        {chips.map((e) => (
-          <span key={e.id} className="ev-chip" style={{ '--c': categoryMeta(e.category).color } as React.CSSProperties}>
-            {e.title}
-          </span>
-        ))}
-        {(deviceList.length > 0 || extra > 0) && (
-          <span className="ev-dots">
-            {deviceList.slice(0, 3).map((e, i) => (
-              <i key={`${e.id}-${i}`} style={{ background: e.calendarColor }} />
-            ))}
-            {extra + Math.max(0, deviceList.length - 3) > 0 && <em>+{extra + Math.max(0, deviceList.length - 3)}</em>}
-          </span>
-        )}
-      </div>
-      <div className={`ribbon ${runStart ? 'rs' : ''} ${runEnd ? 're' : ''}`}>
-        {showName && <span className="ribbon-name">{name(owner)}</span>}
-      </div>
-      {changed && <span className="day-flag" title="שונה מהלוח הקבוע" />}
+      {hol && <div className={`tile-hol k-${hol.kind}`}>{hol.short}</div>}
+      {(chips.length > 0 || deviceList.length > 0) && (
+        <div className="tile-evs">
+          {chips.map((e) => (
+            <span key={e.id} className="ev-chip" style={{ '--c': categoryMeta(e.category).color } as React.CSSProperties}>
+              {e.title}
+            </span>
+          ))}
+          {(deviceList.length > 0 || more > 0) && (
+            <span className="ev-dots">
+              {deviceList.slice(0, 3).map((e, i) => (
+                <i key={`${e.id}-${i}`} style={{ background: e.calendarColor }} />
+              ))}
+              {more > 0 && <em>+{more}</em>}
+            </span>
+          )}
+        </div>
+      )}
       {p.selected && (
-        <span className="day-check">
-          <IconSelect size={14} />
+        <span className="tile-check">
+          <IconSelect size={13} />
         </span>
       )}
     </button>
   );
 });
-
-function Legend() {
-  const name = useName();
-  return (
-    <div className="legend">
-      <span className="lg">
-        <i className="sw o-araz" />
-        {name('araz')}
-      </span>
-      <span className="lg">
-        <i className="sw o-hila" />
-        {name('hila')}
-      </span>
-      <span className="lg">
-        <i className="sw-flag" />
-        שונה מהלוח
-      </span>
-      <span className="lg">
-        <i className="sw-hol" />
-        חג
-      </span>
-    </div>
-  );
-}
 
 function SelectionBar() {
   const selected = useStore((s) => s.selected);

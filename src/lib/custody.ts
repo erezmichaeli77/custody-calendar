@@ -1,4 +1,4 @@
-import { type DateKey, addDays, dayNumber, diffDays } from './dates';
+import { type DateKey, addDays, dayNumber } from './dates';
 
 export type Owner = 'araz' | 'hila';
 export const OWNERS: Owner[] = ['araz', 'hila'];
@@ -59,16 +59,6 @@ export function nextHandover(from: DateKey, overrides: OverrideMap, limit = 120)
 
 export function isHandoverDay(key: DateKey, overrides: OverrideMap): boolean {
   return ownerOf(key, overrides) !== ownerOf(addDays(key, -1), overrides);
-}
-
-/** Length of the current owner's streak containing `key` and how far into it we are. */
-export function streak(key: DateKey, overrides: OverrideMap) {
-  const o = ownerOf(key, overrides);
-  let start = key;
-  for (let i = 0; i < 120 && ownerOf(addDays(start, -1), overrides) === o; i++) start = addDays(start, -1);
-  let end = key;
-  for (let i = 0; i < 120 && ownerOf(addDays(end, 1), overrides) === o; i++) end = addDays(end, 1);
-  return { owner: o, start, end, length: diffDays(start, end) + 1, index: diffDays(start, key) };
 }
 
 export function countOwners(keys: DateKey[], overrides: OverrideMap): Record<Owner, number> {

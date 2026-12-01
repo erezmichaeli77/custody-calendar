@@ -4,17 +4,17 @@ import * as api from '../lib/api';
 import type { EventCategory, SharedEvent } from '../lib/api';
 import { type Owner, OWNERS, isChanged, ownerOf, scheduledOwner } from '../lib/custody';
 import { type DateKey, addDays, formatLong, formatMedium, hhmm, relativeDayLabel, timeAgo } from '../lib/dates';
-import { CATEGORIES, categoryMeta, clockLabel, eventTimeLabel, eventsByDay } from '../lib/events';
+import { CATEGORIES, eventsByDay } from '../lib/events';
 import { syncEvent, unsyncEvent } from '../lib/googleSync';
 import { hebrewDate, hebrewYear, holidaysOn } from '../lib/hebrew';
 import { haptic } from '../lib/native';
 import { type SheetState, useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
-import { DeviceCalendar } from '../plugins/deviceCalendar';
 import { Segmented, Toggle } from './Chrome';
-import { IconClock, IconEdit, IconExternal, IconLock, IconPin, IconPlus, IconTrash, IconUndo } from './Icons';
+import { IconEdit, IconLock, IconPlus, IconTrash, IconUndo } from './Icons';
 import { Sheet } from './Sheet';
 import { ShareSheet } from './ShareSheet';
+import { DayTimeline } from './DayTimeline';
 
 export function SheetHost() {
   const sheets = useStore((s) => s.sheets);
@@ -174,68 +174,19 @@ function DaySheet({ date }: { date: DateKey }) {
       {canEdit && (
         <section className="ds-section">
           <div className="ds-head">
-            <h3>אירועים</h3>
+            <h3>לוח הזמנים של היום</h3>
             <button className="link-btn" onClick={() => openSheet({ kind: 'event', draft: { start_date: date, end_date: date, category: 'other' } })}>
               <IconPlus size={16} /> הוסף
             </button>
           </div>
-          {shared.length === 0 ? (
-            <div className="empty-line">אין אירועים ביום הזה</div>
-          ) : (
-            shared.map((e) => <SharedEventRow key={e.id} ev={e} onEdit={() => openSheet({ kind: 'event', draft: e })} />)
-          )}
-        </section>
-      )}
-
-      {canEdit && prefs.deviceCalendars.enabled && (
-        <section className="ds-section">
-          <div className="ds-head">
-            <h3>מהיומנים בטלפון</h3>
-          </div>
-          {device.length === 0 ? (
-            <div className="empty-line">אין אירועים ביומנים שנבחרו</div>
-          ) : (
-            device.map((e, i) => (
-              <button key={`${e.id}-${i}`} className="dev-row" onClick={() => DeviceCalendar.openEvent({ id: e.id, begin: e.begin, end: e.end }).catch(() => {})}>
-                <i className="dev-dot" style={{ background: e.calendarColor }} />
-                <span className="dev-time">{e.allDay ? 'כל היום' : `${clockLabel(e.begin)}–${clockLabel(e.end)}`}</span>
-                <span className="dev-title">{e.title || '(ללא כותרת)'}</span>
-                <span className="dev-cal">{e.calendarName}</span>
-                <IconExternal size={14} />
-              </button>
-            ))
-          )}
+          <DayTimeline date={date} isToday={rel === 'היום'} shared={shared} device={prefs.deviceCalendars.enabled ? device : []} onShared={(e) => openSheet({ kind: 'event', draft: e })} />
+          {!prefs.deviceCalendars.enabled && <div className="fine left">אפשר להציג כאן גם את היומן האישי ויומן העבודה — בהגדרות › היומנים שלי.</div>}
         </section>
       )}
     </Sheet>
   );
 }
 
-export function SharedEventRow({ ev, onEdit }: { ev: SharedEvent; onEdit?: () => void }) {
-  const meta = categoryMeta(ev.category);
-  const multi = ev.start_date !== ev.end_date;
-  return (
-    <div className="ev-row" style={{ '--c': meta.color } as React.CSSProperties} onClick={onEdit} role={onEdit ? 'button' : undefined}>
-      <span className="ev-emoji">{meta.emoji}</span>
-      <div className="ev-body">
-        <div className="ev-title">{ev.title}</div>
-        <div className="ev-meta">
-          <span>
-            <IconClock size={12} /> {eventTimeLabel(ev)}
-            {multi && ` · ${formatMedium(ev.start_date)} – ${formatMedium(ev.end_date)}`}
-          </span>
-          {ev.location && (
-            <span>
-              <IconPin size={12} /> {ev.location}
-            </span>
-          )}
-        </div>
-        {ev.notes && <div className="ev-notes">{ev.notes}</div>}
-      </div>
-      {onEdit && <IconEdit size={16} className="ev-edit" />}
-    </div>
-  );
-}
 
 /* ─────────────────────────── Event editor ─────────────────────────── */
 

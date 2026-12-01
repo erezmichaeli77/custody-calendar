@@ -38,7 +38,7 @@ export function compareEvents(a: SharedEvent, b: SharedEvent) {
 
 export function eventTimeLabel(ev: SharedEvent): string {
   if (!ev.start_time) return 'כל היום';
-  return ev.end_time ? `${hhmm(ev.start_time)}–${hhmm(ev.end_time)}` : hhmm(ev.start_time);
+  return ev.end_time ? `⁦${hhmm(ev.start_time)}–${hhmm(ev.end_time)}⁩` : hhmm(ev.start_time);
 }
 
 export function clockLabel(ms: number): string {
