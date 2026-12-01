@@ -5,7 +5,6 @@ export interface Prefs {
   theme: 'system' | 'light' | 'dark';
   /** The editor checkbox. Off by default; turning it on requires signing in. */
   editorMode: boolean;
-  showHebrewDates: boolean;
   holidays: HolidayPrefs;
   /** How to label the two homes on this device. */
   nameStyle: 'names' | 'parents';
@@ -19,7 +18,6 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   theme: 'system',
   editorMode: false,
-  showHebrewDates: true,
   holidays: DEFAULT_HOLIDAY_PREFS,
   nameStyle: 'names',
   deviceCalendars: { enabled: false, selected: [] },

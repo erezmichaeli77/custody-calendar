@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { type Owner, isChanged, ownerOf } from '../lib/custody';
 import { MONTHS_HE, WEEKDAYS_SHORT_HE, makeKey, monthGrid, rangeKeys, weekday } from '../lib/dates';
-import { hebrewYear, isDayOff } from '../lib/hebrew';
+import { isDayOff } from '../lib/hebrew';
 import { haptic } from '../lib/native';
 import { useName, useStore } from '../lib/store';
 import { IconChevronLeft, IconChevronRight } from '../components/Icons';
@@ -42,9 +42,6 @@ export function YearScreen() {
         <div className="mhead-title static">
           <span className="mh-line">
             <span className="mh-month">{year}</span>
-          </span>
-          <span className="mh-heb">
-            {hebrewYear(makeKey(year, 0, 1))}–{hebrewYear(makeKey(year, 11, 31))}
           </span>
         </div>
         <button className="icon-btn" onClick={() => shift(-1)} aria-label="השנה הקודמת">

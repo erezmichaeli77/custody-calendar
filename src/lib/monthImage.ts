@@ -2,23 +2,25 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import art from '../assets/art.webp';
-import type { Names } from './api';
+import type { Birthday, Names, SharedEvent } from './api';
+import { birthdaysByDay } from './birthdays';
 import { type Owner, type OverrideMap, countOwners, ownerOf } from './custody';
-import { type MonthRef, MONTHS_HE, WEEKDAYS_HE, daysInMonth, makeKey, monthGrid, parseKey } from './dates';
-import { type Holiday, type HolidayPrefs, hebrewDate, hebrewMonthSpan, holidaysOn } from './hebrew';
+import { type MonthRef, MONTHS_HE, WEEKDAYS_HE, monthGrid, parseKey } from './dates';
+import { type HolidayPrefs, holidaysOn } from './hebrew';
+import { type StripItem, dayIconMap, weekStrip } from './monthContent';
 
 /**
- * Renders a clean, shareable picture of one month: the custody split and the
- * Israeli holidays only — no "today", no personal calendars, no events.
- * Drawn on a canvas so it is crisp and identical on every phone.
+ * Renders a shareable picture of one month, drawn on a canvas so it is crisp
+ * and identical on every phone. Never includes "today" or personal calendars.
  */
 
 const W = 1440;
 const PAD = 56;
 const FONT = '"Heebo Variable", Heebo, Arial, sans-serif';
+const EMOJI_FONT = '"Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
 
 const C = {
-  bg: '#F4F6FB',
+  bg: '#F4F2EE',
   card: '#FFFFFF',
   ink: '#0E1734',
   ink2: '#4A5476',
@@ -30,9 +32,9 @@ const C = {
   goldInk: '#9A6000',
   goldSoft: '#FFF4DC',
   owner: {
-    araz: { strong: '#3D6BF5', soft: '#E9EFFF', ink: '#2447C8' },
-    hila: { strong: '#F0567A', soft: '#FFEAF0', ink: '#C4234C' },
-  } as Record<Owner, { strong: string; soft: string; ink: string }>,
+    araz: { strong: '#3D6BF5', light: '#6F8FFF', soft: '#E9EFFF', ink: '#2447C8' },
+    hila: { strong: '#F0567A', light: '#FF8AA2', soft: '#FFEAF0', ink: '#C4234C' },
+  } as Record<Owner, { strong: string; light: string; soft: string; ink: string }>,
 };
 
 function font(weight: number, size: number) {
@@ -80,39 +82,75 @@ async function ensureFonts() {
   }
 }
 
-/** Group a month's holidays into compact chips: "חנוכה 4–12", "סוכות א׳ 25". */
-function holidayChips(ref: MonthRef, prefs: HolidayPrefs): { label: string; dayOff: boolean }[] {
-  const out: { base: string; from: number; to: number; dayOff: boolean }[] = [];
-  for (let d = 1; d <= daysInMonth(ref.y, ref.m); d++) {
-    const h: Holiday | undefined = holidaysOn(makeKey(ref.y, ref.m, d), prefs)[0];
-    if (!h) continue;
-    const base = h.short.startsWith('חנוכה') ? 'חנוכה' : h.short;
-    const last = out[out.length - 1];
-    if (last && last.base === base && last.to === d - 1) {
-      last.to = d;
-      last.dayOff ||= h.dayOff;
-    } else out.push({ base, from: d, to: d, dayOff: h.dayOff });
-  }
-  return out.map((g) => ({ label: `${g.base} · ${g.from === g.to ? g.from : `${g.from}–${g.to}`}`, dayOff: g.dayOff }));
+export interface ShareExtras {
+  events: SharedEvent[];
+  birthdays: Birthday[];
 }
 
-export async function renderMonthImage(ref: MonthRef, overrides: OverrideMap, names: Names, holidayPrefs: HolidayPrefs): Promise<HTMLCanvasElement> {
+/**
+ * The month as a poster, in the same language as the app: square tiles in the
+ * parent's colour (name in every tile), the day's icons, and under each week a
+ * strip with the full text. Holidays always; events/birthdays only if asked.
+ */
+export async function renderMonthImage(
+  ref: MonthRef,
+  overrides: OverrideMap,
+  names: Names,
+  holidayPrefs: HolidayPrefs,
+  extras: ShareExtras | null = null,
+): Promise<HTMLCanvasElement> {
   await ensureFonts();
   const artImg = await loadImage(art);
 
   const cells = monthGrid(ref);
-  const rows = cells.length / 7;
-  const cellW = (W - PAD * 2) / 7;
-  const cellH = 206;
-  const headerH = 300;
+  const weeks = Array.from({ length: cells.length / 7 }, (_, r) => cells.slice(r * 7, r * 7 + 7));
+  const from = cells[0].key;
+  const to = cells[cells.length - 1].key;
+  const events = extras?.events ?? [];
+  const bdays = birthdaysByDay(extras?.birthdays ?? [], from, to);
+  const icons = dayIconMap(from, to, events, bdays, holidayPrefs);
+  const strips = weeks.map((w) => weekStrip(w, events, bdays, holidayPrefs, overrides));
+
+  const GAP = 10;
+  const cellW = (W - PAD * 2 - GAP * 6) / 7;
+  const tileH = Math.round(cellW * 1.08);
+  const headerH = 280;
   const legendH = 120;
-  const weekH = 76;
-  const gridTop = headerH + legendH;
-  const gridH = weekH + rows * cellH + 20;
-  const chips = holidayChips(ref, holidayPrefs);
-  const chipsH = chips.length ? 150 : 0;
-  const footerH = 96;
-  const H = gridTop + gridH + chipsH + footerH;
+  const weekH = 70;
+  const CHIP_H = 54;
+  const CHIP_GAP = 10;
+
+  // Pre-measure the chip rows so the canvas gets exactly the height it needs
+  const measure = document.createElement('canvas').getContext('2d')!;
+  measure.font = font(700, 30);
+  const chipW = (it: StripItem) => {
+    measure.font = font(700, 30);
+    const t = measure.measureText(it.text).width;
+    measure.font = font(500, 26);
+    const w = measure.measureText(it.when).width;
+    return Math.min(W - PAD * 2, 28 + 40 + t + 14 + w + 24);
+  };
+  const layouts = strips.map((items) => {
+    const rows: { item: StripItem; w: number }[][] = [];
+    let row: { item: StripItem; w: number }[] = [];
+    let used = 0;
+    for (const item of items) {
+      const w = chipW(item);
+      if (row.length && used + CHIP_GAP + w > W - PAD * 2) {
+        rows.push(row);
+        row = [];
+        used = 0;
+      }
+      row.push({ item, w });
+      used += (row.length > 1 ? CHIP_GAP : 0) + w;
+    }
+    if (row.length) rows.push(row);
+    return rows;
+  });
+
+  const blocksH = weeks.reduce((sum, _, r) => sum + tileH + (layouts[r].length ? 14 + layouts[r].length * (CHIP_H + CHIP_GAP) : 0) + 22, 0);
+  const footerH = 90;
+  const H = headerH + legendH + weekH + blocksH + footerH;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -121,12 +159,10 @@ export async function renderMonthImage(ref: MonthRef, overrides: OverrideMap, na
   ctx.direction = 'rtl';
   ctx.textBaseline = 'alphabetic';
 
-  // Background
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
 
   // ── Header band ──────────────────────────────────────────────────────────
-  // Darkest on the left, where the artwork sits, so its navy background blends in.
   const grad = ctx.createLinearGradient(0, 0, W, 0);
   grad.addColorStop(0, C.navy);
   grad.addColorStop(0.3, C.navy);
@@ -137,204 +173,163 @@ export async function renderMonthImage(ref: MonthRef, overrides: OverrideMap, na
   ctx.beginPath();
   ctx.arc(W - 120, -60, 260, 0, Math.PI * 2);
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(W * 0.62, headerH + 60, 170, 0, Math.PI * 2);
-  ctx.fill();
-
   if (artImg) {
-    const ah = 236;
+    const ah = 220;
     const aw = (artImg.width / artImg.height) * ah;
     const ax = PAD - 10;
-    const ay = (headerH - ah) / 2 + 6;
+    const ay = (headerH - ah) / 2;
     ctx.save();
     roundRect(ctx, ax, ay, aw, ah, 36);
     ctx.clip();
     ctx.drawImage(artImg, ax, ay, aw, ah);
     ctx.restore();
   }
-
   ctx.textAlign = 'right';
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = font(800, 118);
+  ctx.font = font(800, 120);
   const monthName = MONTHS_HE[ref.m];
-  ctx.fillText(monthName, W - PAD, 168);
+  ctx.fillText(monthName, W - PAD, 178);
   const mw = ctx.measureText(monthName).width;
   ctx.font = font(300, 104);
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ctx.fillText(String(ref.y), W - PAD - mw - 28, 168);
-  ctx.font = font(500, 42);
-  ctx.fillStyle = 'rgba(255,255,255,0.72)';
-  ctx.fillText(hebrewMonthSpan(ref), W - PAD, 236);
+  ctx.fillText(String(ref.y), W - PAD - mw - 28, 178);
 
   // ── Legend ───────────────────────────────────────────────────────────────
   const inMonth = cells.filter((c) => c.inMonth).map((c) => c.key);
   const counts = countOwners(inMonth, overrides);
   let lx = W - PAD;
-  const ly = headerH + 34;
+  const ly = headerH + 32;
   for (const o of ['araz', 'hila'] as Owner[]) {
     const label = `${names[o]} · ${counts[o]} ימים`;
     ctx.font = font(700, 38);
-    const tw = ctx.measureText(label).width;
-    const pw = tw + 96;
+    const pw = ctx.measureText(label).width + 96;
     ctx.fillStyle = C.card;
-    roundRect(ctx, lx - pw, ly, pw, 64, 32);
+    roundRect(ctx, lx - pw, ly, pw, 66, 33);
     ctx.fill();
-    ctx.strokeStyle = C.line;
-    ctx.lineWidth = 2;
-    ctx.stroke();
     ctx.fillStyle = C.owner[o].strong;
-    roundRect(ctx, lx - 58, ly + 22, 34, 20, 10);
+    roundRect(ctx, lx - 60, ly + 23, 36, 20, 10);
     ctx.fill();
     ctx.fillStyle = C.ink;
     ctx.textAlign = 'right';
-    ctx.fillText(label, lx - 72, ly + 45);
-    lx -= pw + 20;
-  }
-  if (chips.length) {
-    const label = 'חג';
-    ctx.font = font(700, 34);
-    const pw = ctx.measureText(label).width + 84;
-    ctx.fillStyle = C.goldSoft;
-    roundRect(ctx, lx - pw, ly + 4, pw, 56, 28);
-    ctx.fill();
-    ctx.fillStyle = C.gold;
-    ctx.fillRect(lx - 52, ly + 22, 26, 8);
-    ctx.fillStyle = C.goldInk;
-    ctx.fillText(label, lx - 64, ly + 44);
+    ctx.fillText(label, lx - 74, ly + 46);
+    lx -= pw + 18;
   }
 
-  // ── Calendar card ────────────────────────────────────────────────────────
-  ctx.save();
-  ctx.shadowColor = 'rgba(14,23,52,0.10)';
-  ctx.shadowBlur = 40;
-  ctx.shadowOffsetY = 12;
-  ctx.fillStyle = C.card;
-  roundRect(ctx, PAD - 20, gridTop, W - (PAD - 20) * 2, gridH, 36);
-  ctx.fill();
-  ctx.restore();
-
-  // Weekday headers (Sunday on the right)
-  ctx.font = font(700, 30);
+  // ── Weekday names (Sunday on the right) ─────────────────────────────────
+  const colX = (i: number) => W - PAD - (cellW + GAP) * i - cellW; // left edge of column i
+  ctx.font = font(700, 32);
   ctx.textAlign = 'center';
   for (let i = 0; i < 7; i++) {
-    const cx = W - PAD - cellW * i - cellW / 2;
     ctx.fillStyle = i >= 5 ? C.ink2 : C.ink3;
-    ctx.fillText(WEEKDAYS_HE[i], cx, gridTop + 50);
+    ctx.fillText(WEEKDAYS_HE[i], colX(i) + cellW / 2, headerH + legendH + 46);
   }
 
-  const top0 = gridTop + weekH;
-  for (let r = 0; r < rows; r++) {
-    const y = top0 + r * cellH;
+  // ── Weeks: square tiles + the week's strip ─────────────────────────────
+  let y = headerH + legendH + weekH;
+  weeks.forEach((week, r) => {
     for (let i = 0; i < 7; i++) {
-      const cell = cells[r * 7 + i];
-      if (!cell.inMonth) continue;
-      const x = W - PAD - cellW * (i + 1);
-      const owner = ownerOf(cell.key, overrides);
-      const pal = C.owner[owner];
-      const hols = holidaysOn(cell.key, holidayPrefs);
-      const dayOff = hols.some((h) => h.dayOff);
-
-      ctx.fillStyle = pal.soft;
-      roundRect(ctx, x + 5, y + 5, cellW - 10, cellH - 10, 22);
-      ctx.fill();
-      if (dayOff) {
-        ctx.save();
-        roundRect(ctx, x + 5, y + 5, cellW - 10, cellH - 10, 22);
-        ctx.clip();
-        ctx.fillStyle = C.gold;
-        ctx.fillRect(x + 5, y + 5, cellW - 10, 9);
-        ctx.restore();
-      }
-
-      // Day number (top-right) and Hebrew date (top-left)
+      const cell = week[i];
+      const x = colX(i);
       const { d } = parseKey(cell.key);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = pal.ink;
-      ctx.font = font(800, 58);
-      ctx.fillText(String(d), x + cellW - 24, y + 72);
-      const heb = hebrewDate(cell.key);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = heb.day === 'א׳' ? C.ink2 : C.ink3;
-      ctx.font = heb.day === 'א׳' ? font(700, 26) : font(500, 28);
-      ctx.fillText(heb.day === 'א׳' ? heb.month : heb.day, x + 22, y + 56);
-
-      // Holiday label (up to two lines)
-      const h = hols[0];
-      if (h) {
-        ctx.textAlign = 'right';
-        ctx.fillStyle = h.kind === 'modern' || h.kind === 'roshchodesh' || h.kind === 'fast' ? C.ink2 : C.goldInk;
-        ctx.font = font(700, 27);
-        const maxW = cellW - 40;
-        const words = h.short.split(' ');
-        let line1 = '';
-        let i2 = 0;
-        for (; i2 < words.length; i2++) {
-          const t = line1 ? `${line1} ${words[i2]}` : words[i2];
-          if (ctx.measureText(t).width > maxW && line1) break;
-          line1 = t;
-        }
-        ctx.fillText(fit(ctx, line1, maxW), x + cellW - 24, y + 114);
-        if (i2 < words.length) ctx.fillText(fit(ctx, words.slice(i2).join(' '), maxW), x + cellW - 24, y + 146);
-      }
-    }
-
-    // Custody ribbons: one bar per run of the same parent within the week row
-    let i = 0;
-    while (i < 7) {
-      const cell = cells[r * 7 + i];
       if (!cell.inMonth) {
-        i++;
+        ctx.fillStyle = 'rgba(14,23,52,0.22)';
+        ctx.font = font(600, 52);
+        ctx.textAlign = 'right';
+        ctx.fillText(String(d), x + cellW - 22, y + 70);
         continue;
       }
       const owner = ownerOf(cell.key, overrides);
-      let j = i;
-      while (j + 1 < 7 && cells[r * 7 + j + 1].inMonth && ownerOf(cells[r * 7 + j + 1].key, overrides) === owner) j++;
-      const xRight = W - PAD - cellW * i - 12;
-      const xLeft = W - PAD - cellW * (j + 1) + 12;
-      const by = y + cellH - 58;
-      ctx.fillStyle = C.owner[owner].strong;
-      roundRect(ctx, xLeft, by, xRight - xLeft, 40, 20);
+      const pal = C.owner[owner];
+      // glossy tile
+      ctx.save();
+      ctx.shadowColor = pal.strong + '55';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      const g = ctx.createLinearGradient(x, y, x + cellW * 0.6, y + tileH);
+      g.addColorStop(0, pal.light);
+      g.addColorStop(0.6, pal.strong);
+      ctx.fillStyle = g;
+      roundRect(ctx, x, y, cellW, tileH, 30);
       ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = font(800, 27);
-      ctx.textAlign = 'right';
-      ctx.fillText(fit(ctx, names[owner], xRight - xLeft - 32), xRight - 18, by + 29);
-      i = j + 1;
-    }
-  }
-
-  // ── Holiday chips ────────────────────────────────────────────────────────
-  let fy = gridTop + gridH + 34;
-  if (chips.length) {
-    ctx.textAlign = 'right';
-    ctx.font = font(800, 32);
-    ctx.fillStyle = C.ink2;
-    ctx.fillText('חגים ומועדים החודש', W - PAD, fy + 30);
-    let cx = W - PAD;
-    let cy = fy + 52;
-    ctx.font = font(700, 30);
-    for (const c of chips) {
-      const pw = ctx.measureText(c.label).width + 44;
-      if (cx - pw < PAD) {
-        cx = W - PAD;
-        cy += 60;
-        if (cy > fy + 52 + 60) break; // at most two lines
+      ctx.restore();
+      // holiday edge
+      const hol = holidaysOn(cell.key, holidayPrefs);
+      if (hol.length) {
+        ctx.save();
+        roundRect(ctx, x, y, cellW, tileH, 30);
+        ctx.clip();
+        ctx.fillStyle = '#FFD35C';
+        ctx.fillRect(x, y, cellW, hol.some((h) => h.dayOff) ? 12 : 8);
+        ctx.restore();
       }
-      ctx.fillStyle = c.dayOff ? C.goldSoft : C.card;
-      roundRect(ctx, cx - pw, cy, pw, 50, 25);
-      ctx.fill();
-      ctx.fillStyle = c.dayOff ? C.goldInk : C.ink2;
-      ctx.fillText(c.label, cx - 22, cy + 35);
-      cx -= pw + 14;
+      // number (top-right) and name (bottom-right)
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = font(800, 64);
+      ctx.fillText(String(d), x + cellW - 22, y + 78);
+      ctx.globalAlpha = 0.85;
+      ctx.font = font(700, 30);
+      ctx.fillText(fit(ctx, names[owner], cellW - 40), x + cellW - 22, y + tileH - 22);
+      ctx.globalAlpha = 1;
+      // icons (top-left, stacked)
+      const list = icons.get(cell.key) ?? [];
+      ctx.textAlign = 'left';
+      ctx.font = `40px ${EMOJI_FONT}`;
+      list.slice(0, 2).forEach((ic, j) => ctx.fillText(ic, x + 16, y + 60 + j * 50));
+      if (list.length > 2) {
+        ctx.font = font(800, 26);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(`+${list.length - 2}`, x + 20, y + 60 + 2 * 50);
+      }
     }
-    fy += chipsH;
-  }
+    y += tileH;
+
+    // strip
+    const rows = layouts[r];
+    if (rows.length) {
+      y += 14;
+      for (const row of rows) {
+        let cx = W - PAD;
+        for (const { item, w } of row) {
+          const accent = item.kind === 'holiday' ? C.gold : item.kind === 'birthday' ? C.owner[item.owner ?? 'araz'].strong : item.color ?? '#94A3B8';
+          const bg = item.kind === 'holiday' ? C.goldSoft : item.kind === 'birthday' ? C.owner[item.owner ?? 'araz'].soft : '#FFFFFF';
+          ctx.fillStyle = bg;
+          roundRect(ctx, cx - w, y, w, CHIP_H, 18);
+          ctx.fill();
+          ctx.save();
+          roundRect(ctx, cx - w, y, w, CHIP_H, 18);
+          ctx.clip();
+          ctx.fillStyle = accent;
+          ctx.fillRect(cx - 7, y, 7, CHIP_H);
+          ctx.restore();
+          // icon, text, when (right to left)
+          ctx.textAlign = 'right';
+          ctx.font = `30px ${EMOJI_FONT}`;
+          ctx.fillStyle = C.ink;
+          ctx.fillText(item.icon, cx - 20, y + 38);
+          ctx.font = font(500, 26);
+          const whenW = ctx.measureText(item.when).width;
+          ctx.font = font(700, 30);
+          ctx.fillStyle = item.kind === 'holiday' ? C.goldInk : item.kind === 'birthday' ? C.owner[item.owner ?? 'araz'].ink : C.ink;
+          const text = fit(ctx, item.text, w - 64 - 14 - whenW - 20);
+          ctx.fillText(text, cx - 64, y + 37);
+          const tw = ctx.measureText(text).width;
+          ctx.font = font(500, 26);
+          ctx.fillStyle = C.ink3;
+          ctx.fillText(item.when, cx - 64 - tw - 14, y + 37);
+          cx -= w + CHIP_GAP;
+        }
+        y += CHIP_H + CHIP_GAP;
+      }
+    }
+    y += 22;
+  });
 
   // ── Footer ───────────────────────────────────────────────────────────────
   ctx.textAlign = 'center';
   ctx.font = font(500, 28);
   ctx.fillStyle = C.ink3;
-  ctx.fillText('לוח ראות', W / 2, H - 40);
+  ctx.fillText('לוח ראות', W / 2, H - 36);
 
   return canvas;
 }

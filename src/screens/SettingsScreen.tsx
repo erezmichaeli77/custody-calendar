@@ -57,9 +57,6 @@ export function SettingsScreen() {
             ]}
           />
         </Row>
-        <Row label="תאריך עברי בכל יום">
-          <Toggle checked={prefs.showHebrewDates} onChange={(v) => setPrefs({ showHebrewDates: v })} />
-        </Row>
         <Row label="רטט במגע">
           <Toggle checked={prefs.haptics} onChange={(v) => setPrefs({ haptics: v })} />
         </Row>

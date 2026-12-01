@@ -1,9 +1,8 @@
-import { HDate, HebrewCalendar, flags, gematriya, type Event as HebEvent } from '@hebcal/core';
-import { type DateKey, type MonthRef, daysInMonth, keyFromDate, localDate, makeKey } from './dates';
+import { HebrewCalendar, flags, type Event as HebEvent } from '@hebcal/core';
+import { type DateKey, keyFromDate } from './dates';
 
 /**
- * Hebrew dates and Israeli holidays, computed fully offline with @hebcal/core
- * (replaces the hand-typed date table of v1).
+ * Israeli holidays, computed fully offline with @hebcal/core.
  */
 
 const LOCALE = 'he-x-NoNikud';
@@ -144,31 +143,22 @@ export function isDayOff(key: DateKey): boolean {
   return (holidaysForYear(y).get(key) ?? []).some((h) => h.dayOff);
 }
 
-const hebCache = new Map<DateKey, { day: string; full: string; month: string }>();
-
-export function hebrewDate(key: DateKey): { day: string; full: string; month: string } {
-  const c = hebCache.get(key);
-  if (c) return c;
-  const hd = new HDate(localDate(key));
-  const full = hd.renderGematriya(true, true); // 'כ״א כסלו'
-  const day = gematriya(hd.getDate());
-  const month = full.slice(full.indexOf(' ') + 1);
-  const v = { day, full, month };
-  hebCache.set(key, v);
-  return v;
-}
-
-export function hebrewYear(key: DateKey): string {
-  const hd = new HDate(localDate(key));
-  return gematriya(hd.getFullYear());
-}
-
-/** e.g. 'כסלו–טבת תשפ״ז' */
-export function hebrewMonthSpan(ref: MonthRef): string {
-  const first = makeKey(ref.y, ref.m, 1);
-  const last = makeKey(ref.y, ref.m, daysInMonth(ref.y, ref.m));
-  const a = hebrewDate(first).month;
-  const b = hebrewDate(last).month;
-  const year = hebrewYear(last);
-  return a === b ? `${a} ${year}` : `${a}–${b} ${year}`;
+/** A small icon for a holiday, used in day squares and week strips. */
+export function holidayIcon(h: Holiday): string {
+  const t = h.title;
+  if (t.includes('חנוכה')) return '🕎';
+  if (t.includes('פורים')) return '🎭';
+  if (t.includes('פסח')) return '🍷';
+  if (t.includes('ראש השנה')) return '🍎';
+  if (t.includes('כיפור')) return '🕊️';
+  if (t.includes('סוכות') || t.includes('הושענא') || t.includes('שמיני עצרת') || t.includes('שמחת תורה')) return '🌿';
+  if (t.includes('שבועות')) return '🌾';
+  if (t.includes('בשבט')) return '🌳';
+  if (t.includes('בעומר')) return '🔥';
+  if (t.includes('העצמאות')) return '🇮🇱';
+  if (t.includes('ירושלים')) return '🏛️';
+  if (t.includes('זכרון') || t.includes('זיכרון') || t.includes('השואה')) return '🕯️';
+  if (h.kind === 'roshchodesh') return '🌙';
+  if (h.kind === 'fast') return '🕯️';
+  return '✨';
 }

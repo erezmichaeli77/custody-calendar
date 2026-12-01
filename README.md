@@ -9,18 +9,18 @@ Everyone sees changes in real time. Only the editor can change anything.
 
 | | |
 |---|---|
-| **Month view** | Each day tinted by home, with continuous ribbons that show who has the kids, a highlighted today, Hebrew dates and Israeli holidays. Swipe between months. |
+| **Month view** | Square day tiles in the colour of the parent who has the kids (name in every tile), icons for that day's holiday / events / birthdays, a highlighted today, and under each week a strip with the full text. The whole month fits on a phone screen without scrolling. Swipe between months. |
 | **Today card** | Who has the kids today, how many days until the next handover, today's holiday and events. |
 | **Upcoming** | The next 45 days: handovers, holidays, shared events and (optionally) your own calendars. |
 | **Year view** | 12 mini-months plus fairness stats: days per home, Friday/Saturday split, chag-day split, number of changed days. |
-| **Two modes** | **Viewer** (default, e.g. the kids' phones): the custody split, holidays, Hebrew dates, events and birthdays — read only. **Editor**: a checkbox in Settings that requires signing in; adds editing, the phone calendars, Google sync and the change log. The server enforces it, so tampering with the app gives a viewer nothing more. |
+| **Two modes** | **Viewer** (default, e.g. the kids' phones): the custody split, holidays, events and birthdays — read only. **Editor**: a checkbox in Settings that requires signing in; adds editing, the phone calendars, Google sync and the change log. The server enforces it, so tampering with the app gives a viewer nothing more. |
 | **Events** | One-off or multi-day events (a weekend trip = one bar across 3 days) with an icon from the built-in library. Everyone sees them; only the editor adds them. Mirrored into the editor's Google Calendar. |
 | **Birthdays** | Yearly, managed in Settings, visible to everyone; on the calendar they take the colour of the parent who has the kids that day, with the age when the birth year is known. |
 | **My calendars** *(editor)* | Personal and work calendars from the phone, overlaid on the month. They are read on the device and never uploaded. |
 | **Change log** | Every change is recorded server-side (who, when, what, note), with one-tap revert. |
 | **Offline** | The last data is cached, so the app opens instantly and works without a connection (read-only). |
 
-Hebrew dates and holidays are computed on the device with [`@hebcal/core`](https://github.com/hebcal/hebcal-es6), with Israel rules.
+Israeli holidays are computed on the device with [`@hebcal/core`](https://github.com/hebcal/hebcal-es6), with Israel rules.
 
 ## Architecture
 

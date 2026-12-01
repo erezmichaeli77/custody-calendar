@@ -6,7 +6,7 @@ import { type Owner, OWNERS, isChanged, ownerOf, scheduledOwner } from '../lib/c
 import { type DateKey, addDays, diffDays, formatLong, formatMedium, hhmm, relativeDayLabel, timeAgo } from '../lib/dates';
 import { categoryMeta, categoryOfIcon, eventsByDay } from '../lib/events';
 import { syncEvent, unsyncEvent } from '../lib/googleSync';
-import { hebrewDate, hebrewYear, holidaysOn } from '../lib/hebrew';
+import { holidaysOn } from '../lib/hebrew';
 import { haptic } from '../lib/native';
 import { type SheetState, useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
@@ -67,7 +67,6 @@ function DaySheet({ date }: { date: DateKey }) {
   const ov = overrides[date];
   const changed = isChanged(date, overrides);
   const prevOwner = ownerOf(addDays(date, -1), overrides);
-  const heb = hebrewDate(date);
   const holidays = holidaysOn(date, prefs.holidays);
   const shared = useMemo(() => eventsByDay(events, date, date).get(date) ?? [], [events, date]);
   const birthdayList = useStore((s) => s.birthdays);
@@ -107,7 +106,6 @@ function DaySheet({ date }: { date: DateKey }) {
           {formatLong(date)}
         </>
       }
-      subtitle={`${heb.full} ${hebrewYear(date)}`}
     >
       <div className={`custody-card o-${owner}`}>
         <div className="cc-avatar">{name(owner).slice(0, 1)}</div>

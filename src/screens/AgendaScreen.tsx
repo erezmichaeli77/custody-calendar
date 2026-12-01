@@ -4,7 +4,7 @@ import { ownerOf } from '../lib/custody';
 import { type DateKey, MONTHS_HE, WEEKDAYS_HE, addDays, parseKey, relativeDayLabel, weekday } from '../lib/dates';
 import { categoryMeta, clockLabel, eventIcon, eventTimeLabel, eventsByDay } from '../lib/events';
 import { ageLabel, birthdaysByDay } from '../lib/birthdays';
-import { hebrewDate, holidaysOn } from '../lib/hebrew';
+import { holidaysOn } from '../lib/hebrew';
 import { useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
 import { DeviceCalendar } from '../plugins/deviceCalendar';
@@ -118,7 +118,6 @@ export function AgendaScreen() {
               <div className="ag-content">
                 <div className="ag-head">
                   <span className="ag-wd">{rel ?? `יום ${WEEKDAYS_HE[weekday(key)]}`}</span>
-                  <span className="ag-heb">{hebrewDate(key).full}</span>
                   <span className={`ag-owner o-${owner}`}>{name(owner)}</span>
                 </div>
                 {items.length === 0 ? <div className="ag-empty">אין אירועים מיוחדים</div> : items}
