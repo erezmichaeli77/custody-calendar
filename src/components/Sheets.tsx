@@ -14,6 +14,7 @@ import { DeviceCalendar } from '../plugins/deviceCalendar';
 import { Segmented, Toggle } from './Chrome';
 import { IconClock, IconEdit, IconExternal, IconLock, IconPin, IconPlus, IconTrash, IconUndo } from './Icons';
 import { Sheet } from './Sheet';
+import { ShareSheet } from './ShareSheet';
 
 export function SheetHost() {
   const sheets = useStore((s) => s.sheets);
@@ -38,6 +39,8 @@ function SheetSwitch({ sheet }: { sheet: SheetState }) {
       return <SignInSheet />;
     case 'names':
       return <NamesSheet />;
+    case 'share':
+      return <ShareSheet month={sheet.month} />;
   }
 }
 

@@ -12,7 +12,8 @@ export type SheetState =
   | { kind: 'event'; draft: Partial<SharedEvent> & { start_date: DateKey } }
   | { kind: 'signin' }
   | { kind: 'apply'; target: 'araz' | 'hila' | 'schedule' }
-  | { kind: 'names' };
+  | { kind: 'names' }
+  | { kind: 'share'; month: MonthRef };
 
 export interface Toast {
   id: number;

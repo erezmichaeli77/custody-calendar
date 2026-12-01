@@ -21,7 +21,7 @@ import { type Holiday, hebrewDate, hebrewMonthSpan, holidaysOn } from '../lib/he
 import { haptic } from '../lib/native';
 import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { type DayDeviceEvent, useDeviceEvents } from '../lib/useDeviceEvents';
-import { IconChevronLeft, IconChevronRight, IconCloudOff, IconEdit, IconPlus, IconSelect, IconX } from '../components/Icons';
+import { IconChevronLeft, IconChevronRight, IconCloudOff, IconEdit, IconPlus, IconSelect, IconShare, IconX } from '../components/Icons';
 
 export function MonthScreen() {
   const month = useStore((s) => s.month);
@@ -151,10 +151,6 @@ export function MonthScreen() {
 
       {canEdit && !selecting && (
         <div className="fab-row">
-          <button className="fab secondary" onClick={() => setSelecting(true)} aria-label="בחירת ימים לשינוי">
-            <IconSelect size={20} />
-            <span>שינוי ימים</span>
-          </button>
           <button
             className="fab"
             aria-label="אירוע חדש"
@@ -177,6 +173,7 @@ export function MonthScreen() {
 function MonthHeader({ month, onPrev, onNext, onToday, isCurrent }: { month: MonthRef; onPrev: () => void; onNext: () => void; onToday: () => void; isCurrent: boolean }) {
   const status = useStore((s) => s.status);
   const setTab = useStore((s) => s.setTab);
+  const openSheet = useStore((s) => s.openSheet);
   return (
     <header className="mhead">
       <button className="mhead-title" onClick={() => setTab('year')} aria-label="תצוגת שנה">
@@ -200,6 +197,9 @@ function MonthHeader({ month, onPrev, onNext, onToday, isCurrent }: { month: Mon
           )}
         </AnimatePresence>
       </div>
+      <button className="icon-btn" onClick={() => openSheet({ kind: 'share', month })} aria-label="שיתוף החודש כתמונה">
+        <IconShare size={20} />
+      </button>
       <button className="icon-btn" onClick={onPrev} aria-label="החודש הקודם">
         <IconChevronRight />
       </button>
@@ -349,8 +349,12 @@ const DayCell = memo(function DayCell(p: CellProps) {
   const prev = ownerOf(addDays(p.date, -1), p.overrides);
   const next = ownerOf(addDays(p.date, 1), p.overrides);
   const wd = weekday(p.date);
-  const runStart = prev !== owner || wd === 0;
-  const runEnd = next !== owner || wd === 6;
+  // A new month (or week row) always starts a new visible stretch.
+  const { m: thisMonth } = parseKey(p.date);
+  const runStart = prev !== owner || wd === 0 || parseKey(addDays(p.date, -1)).m !== thisMonth;
+  const runEnd = next !== owner || wd === 6 || parseKey(addDays(p.date, 1)).m !== thisMonth;
+  // Name on every stretch start, and always on today so it's never just a bare bar.
+  const showName = p.inMonth && (runStart || p.isToday);
   const changed = isChanged(p.date, p.overrides);
   const { d } = parseKey(p.date);
   const heb = p.showHeb ? hebrewDate(p.date) : null;
@@ -428,7 +432,7 @@ const DayCell = memo(function DayCell(p: CellProps) {
         )}
       </div>
       <div className={`ribbon ${runStart ? 'rs' : ''} ${runEnd ? 're' : ''}`}>
-        {runStart && <span className="ribbon-name">{name(owner)}</span>}
+        {showName && <span className="ribbon-name">{name(owner)}</span>}
       </div>
       {changed && <span className="day-flag" title="שונה מהלוח הקבוע" />}
       {p.selected && (

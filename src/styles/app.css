@@ -696,3 +696,18 @@ select.input { appearance: none; -webkit-appearance: none; }
 .set-sub { padding: 12px 0 2px; font-size: 12.5px; font-weight: 800; color: var(--ink-3); }
 .sync-result { margin: -4px 0 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--green) 10%, var(--surface)); color: var(--ink-2); font-size: 13px; line-height: 1.6; }
 .sync-result div:first-child { font-weight: 800; color: var(--green); }
+
+/* combined calendars list */
+.cal-legend { display: flex; flex-direction: column; gap: 4px; padding: 12px 0 6px; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+.cal-legend b { color: var(--ink-2); }
+.cal-cols { display: grid; grid-template-columns: 1fr 52px 64px; gap: 10px; padding: 8px 0 0; font-size: 12px; font-weight: 800; color: var(--ink-2); text-align: center; }
+.cal-row.two { display: grid; grid-template-columns: 12px 1fr 52px 64px; align-items: center; gap: 10px; cursor: default; }
+.cal-row.two .check { justify-self: center; }
+.cal-row.two .check.sync { accent-color: var(--green); }
+.cal-name small { display: block; font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+.cal-ro { justify-self: center; color: var(--ink-3); }
+
+/* month share preview */
+.share-preview { border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-md); border: 1px solid var(--line); background: #f4f6fb; }
+.share-preview img { width: 100%; height: auto; }
+.share-skeleton { height: 60vh; margin: 0; border-radius: 0; }
