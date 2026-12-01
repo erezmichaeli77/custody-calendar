@@ -785,3 +785,8 @@ select.input { appearance: none; -webkit-appearance: none; }
   .dlabel.bday { position: relative; padding-inline-end: 10px; }
   .dlabel.bday .dlabel-icon { position: absolute; top: 1px; inset-inline-end: 1px; font-size: 8px; margin: 0; }
 }
+
+/* date/time inputs must shrink inside two-column rows on narrow phones */
+.field-row > .field { min-width: 0; }
+.field-row .input { min-width: 0; width: 100%; }
+input[type='date'].input, input[type='time'].input { padding-inline: 10px; font-size: 15px; }
