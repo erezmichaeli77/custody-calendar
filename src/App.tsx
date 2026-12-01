@@ -1,0 +1,135 @@
+import { App as CapApp } from '@capacitor/app';
+import { Network } from '@capacitor/network';
+import { SplashScreen } from '@capacitor/splash-screen';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { useEffect } from 'react';
+import { BottomNav, Toasts } from './components/Chrome';
+import { SheetHost } from './components/Sheets';
+import * as api from './lib/api';
+import { todayKey } from './lib/dates';
+import { applySystemBars } from './lib/native';
+import { useStore } from './lib/store';
+import { invalidateDeviceEvents } from './lib/useDeviceEvents';
+import { AgendaScreen } from './screens/AgendaScreen';
+import { LogScreen } from './screens/LogScreen';
+import { MonthScreen } from './screens/MonthScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { YearScreen } from './screens/YearScreen';
+
+function useTheme() {
+  const theme = useStore((s) => s.prefs.theme);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && mq.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B1024' : '#F4F6FB');
+      applySystemBars(dark);
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [theme]);
+}
+
+/** Data loading, realtime, resume/online handling, midnight roll-over. */
+function useLifecycle() {
+  useEffect(() => {
+    const s = useStore.getState;
+    let debounce: number | undefined;
+    const soon = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => s().refresh(true), 350);
+    };
+
+    s().refresh();
+    api.subscribe(soon, (ok) => useStore.setState({ live: ok }));
+
+    // Restore the editor session (if the checkbox is on)
+    (async () => {
+      const session = await api.currentSession();
+      if (!session) {
+        if (s().prefs.editorMode) s().setPrefs({ editorMode: false });
+        return;
+      }
+      try {
+        const who = await api.whoAmI();
+        s().setEditor(who.email, who.is_editor);
+        if (!who.is_editor) s().setPrefs({ editorMode: false });
+      } catch {
+        // Offline: trust the stored session until we can verify.
+        s().setEditor(session.user.email ?? null, s().prefs.editorMode);
+      }
+    })();
+
+    const tick = window.setInterval(() => {
+      const t = todayKey();
+      if (t !== s().today) s().setToday(t);
+    }, 30_000);
+
+    const subs: Promise<{ remove: () => Promise<void> }>[] = [];
+    subs.push(
+      CapApp.addListener('resume', () => {
+        s().setToday(todayKey());
+        s().refresh(true);
+        api.subscribe(soon, (ok) => useStore.setState({ live: ok }));
+        invalidateDeviceEvents();
+      }),
+    );
+    subs.push(
+      CapApp.addListener('backButton', () => {
+        const st = s();
+        if (st.sheets.length) st.closeSheet();
+        else if (st.selecting) st.setSelecting(false);
+        else if (st.tab !== 'month') st.setTab('month');
+        else CapApp.minimizeApp();
+      }),
+    );
+    subs.push(
+      Network.addListener('networkStatusChange', (n) => {
+        if (n.connected) {
+          s().refresh(true);
+          api.subscribe(soon, (ok) => useStore.setState({ live: ok }));
+        } else useStore.setState({ status: 'offline', statusText: 'לא מחובר — מוצג מידע שמור', live: false });
+      }),
+    );
+
+    SplashScreen.hide().catch(() => {});
+
+    return () => {
+      window.clearInterval(tick);
+      api.unsubscribe();
+      subs.forEach((p) => p.then((h) => h.remove()));
+    };
+  }, []);
+}
+
+export default function App() {
+  useTheme();
+  useLifecycle();
+  const tab = useStore((s) => s.tab);
+  const canEdit = useStore((s) => s.prefs.editorMode && s.isEditor);
+
+  useEffect(() => {
+    if (tab === 'log' && !canEdit) useStore.getState().setTab('settings');
+  }, [tab, canEdit]);
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className={`app ${canEdit ? 'is-editor' : ''}`}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.main key={tab} className="main" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }}>
+            {tab === 'month' && <MonthScreen />}
+            {tab === 'agenda' && <AgendaScreen />}
+            {tab === 'year' && <YearScreen />}
+            {tab === 'log' && <LogScreen />}
+            {tab === 'settings' && <SettingsScreen />}
+          </motion.main>
+        </AnimatePresence>
+        <BottomNav />
+        <SheetHost />
+        <Toasts />
+      </div>
+    </MotionConfig>
+  );
+}

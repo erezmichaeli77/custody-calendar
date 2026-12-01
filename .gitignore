@@ -1,0 +1,29 @@
+# dependencies & builds
+node_modules/
+dist/
+*.log
+
+# Android build outputs and machine-local files
+android/.gradle/
+android/build/
+android/app/build/
+android/app/release/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+*.apk
+*.aab
+
+# signing — never commit
+android/keystore.properties
+*.keystore
+*.jks
+
+# editors / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+.claude/
