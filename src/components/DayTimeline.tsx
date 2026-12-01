@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { SharedEvent } from '../lib/api';
+import type { Birthday, SharedEvent } from '../lib/api';
+import { type BirthdayOccurrence, ageLabel } from '../lib/birthdays';
+import type { Owner } from '../lib/custody';
 import { type DateKey, localDate } from '../lib/dates';
-import { categoryMeta } from '../lib/events';
+import { categoryMeta, eventIcon } from '../lib/events';
 import type { DayDeviceEvent } from '../lib/useDeviceEvents';
 import { DeviceCalendar } from '../plugins/deviceCalendar';
 
@@ -20,6 +22,8 @@ interface Item {
   sub: string;
   color: string;
   emoji?: string;
+  /** birthdays take the colour of the parent who has the kids that day */
+  ownerTint?: Owner;
   start: number; // minutes from midnight
   end: number;
   allDay: boolean;
@@ -71,15 +75,21 @@ function nowMinutes() {
 export function DayTimeline({
   date,
   isToday,
+  owner,
   shared,
+  birthdays,
   device,
   onShared,
+  onBirthday,
 }: {
   date: DateKey;
   isToday: boolean;
+  owner: Owner;
   shared: SharedEvent[];
+  birthdays: BirthdayOccurrence[];
   device: DayDeviceEvent[];
   onShared?: (e: SharedEvent) => void;
+  onBirthday?: (b: Birthday) => void;
 }) {
   const [now, setNow] = useState(nowMinutes());
   useEffect(() => {
@@ -92,6 +102,21 @@ export function DayTimeline({
   const dayEnd = dayStart + 86_400_000;
   const items: Item[] = [];
 
+  for (const o of birthdays) {
+    items.push({
+      id: `b-${o.b.id}`,
+      title: `יום הולדת ל${o.b.name}`,
+      sub: ageLabel(o.age),
+      color: '',
+      emoji: o.b.icon || '🎂',
+      ownerTint: owner,
+      start: 0,
+      end: 1440,
+      allDay: true,
+      onClick: onBirthday ? () => onBirthday(o.b) : undefined,
+    });
+  }
+
   for (const e of shared) {
     const meta = categoryMeta(e.category);
     const allDay = !e.start_time;
@@ -102,7 +127,7 @@ export function DayTimeline({
       title: e.title,
       sub: [allDay ? 'כל היום' : range(start, Math.max(end, start + 15)), e.location].filter(Boolean).join(' · '),
       color: meta.color,
-      emoji: meta.emoji,
+      emoji: eventIcon(e),
       start,
       end: Math.max(end, start + 15),
       allDay,
@@ -148,9 +173,10 @@ export function DayTimeline({
       {allDay.length > 0 && (
         <div className="tl-allday">
           {allDay.map((it) => (
-            <button key={it.id} className="tl-chip" style={{ '--c': it.color } as React.CSSProperties} onClick={it.onClick}>
+            <button key={it.id} className={`tl-chip ${it.ownerTint ? `bday o-${it.ownerTint}` : ''}`} style={it.ownerTint ? undefined : ({ '--c': it.color } as React.CSSProperties)} onClick={it.onClick}>
               {it.emoji && <span>{it.emoji}</span>}
               <b>{it.title}</b>
+              {it.ownerTint && it.sub && <small>{it.sub}</small>}
             </button>
           ))}
         </div>

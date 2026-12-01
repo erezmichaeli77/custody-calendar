@@ -16,6 +16,7 @@ export interface SharedEvent {
   notes: string | null;
   location: string | null;
   category: EventCategory;
+  icon: string | null; // emoji from the icon library
   start_date: DateKey;
   end_date: DateKey;
   start_time: string | null; // 'HH:MM:SS' — null = all day
@@ -28,6 +29,21 @@ export interface SharedEvent {
 
 export type EventDraft = Omit<SharedEvent, 'id' | 'created_by' | 'updated_by' | 'created_at' | 'updated_at'> & { id?: string };
 
+export interface Birthday {
+  id: string;
+  name: string;
+  month: number; // 1-12
+  day: number;
+  year: number | null; // optional — used for the age
+  icon: string;
+  created_by?: string | null;
+  updated_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type BirthdayDraft = Pick<Birthday, 'name' | 'month' | 'day' | 'year' | 'icon'> & { id?: string };
+
 export interface Names {
   araz: string;
   hila: string;
@@ -36,6 +52,7 @@ export interface Names {
 export interface Snapshot {
   overrides: OverrideMap;
   events: SharedEvent[];
+  birthdays: Birthday[];
   names: Names;
   /** false until the v2 SQL migration has been applied on the server */
   serverV2: boolean;
@@ -82,10 +99,11 @@ function mapError(e: any): ApiError {
 // ─── Reads ──────────────────────────────────────────────────────────────────
 
 export async function fetchSnapshot(): Promise<Snapshot> {
-  const [ov, st, ev] = await Promise.all([
+  const [ov, st, ev, bd] = await Promise.all([
     sb.from('overrides').select('date, owner, changed_by, note, updated_at'),
     sb.from('settings').select('key, value'),
     sb.from('cc_events').select('*').order('start_date'),
+    sb.from('cc_birthdays').select('*').order('month').order('day'),
   ]);
   if (ov.error) throw mapError(ov.error);
   if (st.error) throw mapError(st.error);
@@ -107,7 +125,9 @@ export async function fetchSnapshot(): Promise<Snapshot> {
   } else {
     events = (ev.data ?? []) as SharedEvent[];
   }
-  return { overrides, events, names, serverV2 };
+  // Birthdays arrive with migration 003 — until then there are none.
+  const birthdays = bd.error ? [] : ((bd.data ?? []) as Birthday[]);
+  return { overrides, events, birthdays, names, serverV2 };
 }
 
 export async function fetchLog(limit = 300): Promise<AuditEntry[]> {
@@ -131,6 +151,17 @@ export async function saveEvent(draft: EventDraft): Promise<SharedEvent> {
 
 export async function deleteEvent(id: string): Promise<void> {
   const { error } = await sb.rpc('cc_delete_event', { p_id: id });
+  if (error) throw mapError(error);
+}
+
+export async function saveBirthday(draft: BirthdayDraft): Promise<Birthday> {
+  const { data, error } = await sb.rpc('cc_save_birthday', { p_birthday: draft });
+  if (error) throw mapError(error);
+  return data as Birthday;
+}
+
+export async function deleteBirthday(id: string): Promise<void> {
+  const { error } = await sb.rpc('cc_delete_birthday', { p_id: id });
   if (error) throw mapError(error);
 }
 
@@ -187,6 +218,7 @@ export function subscribe(onChange: () => void, onStatus: (ok: boolean) => void)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'overrides' }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cc_events' }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cc_birthdays' }, onChange)
     .subscribe((status) => onStatus(status === 'SUBSCRIBED'));
 }
 

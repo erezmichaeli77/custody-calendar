@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import art from '../assets/art.webp';
 import { APP_VERSION, icsFeedUrl } from '../config';
 import * as api from '../lib/api';
-import { timeAgo } from '../lib/dates';
+import { MONTHS_HE, diffDays, timeAgo } from '../lib/dates';
+import { ageLabel, birthdayDate } from '../lib/birthdays';
 import { purgeCalendar, reconcileAll } from '../lib/googleSync';
 import { haptic } from '../lib/native';
 import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { invalidateDeviceEvents, loadCalendars } from '../lib/useDeviceEvents';
 import { DeviceCalendar, type DeviceCalendarInfo, calendarLabel, isNative, isNoiseCalendar } from '../plugins/deviceCalendar';
 import { Segmented, Toggle } from '../components/Chrome';
-import { IconCopy, IconEdit, IconGoogle, IconLock, IconRefresh } from '../components/Icons';
+import { IconCopy, IconEdit, IconGoogle, IconLock, IconPlus, IconRefresh } from '../components/Icons';
 
 const calendarsSupported = isNative || import.meta.env.DEV;
 
@@ -31,6 +32,8 @@ export function SettingsScreen() {
       </header>
 
       <EditorSection />
+
+      <BirthdaysSection />
 
       <Section title="תצוגה">
         <Row label="ערכת צבעים">
@@ -85,8 +88,8 @@ export function SettingsScreen() {
 
       <p className="footer-note">
         {canEdit
-          ? 'חלוקת הימים נשמרת בשרת ומתעדכנת בזמן אמת בכל המכשירים. האירועים שלך נראים רק במצב עורך, והיומנים מהטלפון לא נשלחים לשום מקום.'
-          : 'מצב צפייה: חלוקת הימים, חגים ותאריכים עבריים — מתעדכן בזמן אמת.'}
+          ? 'חלוקת הימים, האירועים וימי ההולדת נשמרים בשרת ומתעדכנים בזמן אמת אצל כולם. היומנים מהטלפון (אישי ועבודה) נשארים רק אצלך ולא נשלחים לשום מקום.'
+          : 'מצב צפייה: חלוקת הימים, חגים, אירועים וימי הולדת — מתעדכן בזמן אמת.'}
       </p>
     </div>
   );
@@ -163,8 +166,56 @@ function EditorSection() {
         </>
       ) : (
         <div className="set-hint">
-          <IconLock size={14} /> מצב צפייה מציג רק את חלוקת הימים, חגים ותאריכים עבריים. עריכה, אירועים, היומנים מהטלפון וסנכרון ל-Google — רק במצב עורך, עם התחברות.
+          <IconLock size={14} /> מצב צפייה מציג את חלוקת הימים, החגים, האירועים וימי ההולדת. עריכה, היומנים מהטלפון וסנכרון ל-Google — רק במצב עורך, עם התחברות.
         </div>
+      )}
+    </Section>
+  );
+}
+
+/* ─────────────────────────── Birthdays ─────────────────────────── */
+
+function BirthdaysSection() {
+  const birthdays = useStore((s) => s.birthdays);
+  const today = useStore((s) => s.today);
+  const openSheet = useStore((s) => s.openSheet);
+  const canEdit = useCanEdit();
+
+  // Sorted by the next time each birthday comes around
+  const list = useMemo(() => {
+    const y = Number(today.slice(0, 4));
+    return birthdays
+      .map((b) => {
+        let date = birthdayDate(b, y);
+        if (date < today) date = birthdayDate(b, y + 1);
+        const age = b.year ? Number(date.slice(0, 4)) - b.year : null;
+        return { b, date, age, inDays: diffDays(today, date) };
+      })
+      .sort((a, z) => a.inDays - z.inDays);
+  }, [birthdays, today]);
+
+  if (!canEdit && list.length === 0) return null;
+
+  return (
+    <Section title="ימי הולדת" hint="חוזרים כל שנה · כולם רואים בלוח">
+      {list.length === 0 && <div className="set-hint">עוד אין ימי הולדת. הוסף ויופיעו בלוח לכולם, בגוון של מי שהילדים אצלו באותו יום.</div>}
+      {list.map(({ b, age, inDays }) => (
+        <button key={b.id} className="bd-row" onClick={canEdit ? () => openSheet({ kind: 'birthday', draft: b }) : undefined} disabled={!canEdit}>
+          <span className="bd-icon">{b.icon}</span>
+          <span className="bd-main">
+            <b>{b.name}</b>
+            <small>
+              {b.day} ב{MONTHS_HE[b.month - 1]}
+              {age !== null ? ` · ${ageLabel(age)}` : ''}
+            </small>
+          </span>
+          <span className={`bd-when ${inDays <= 7 ? 'soon' : ''}`}>{inDays === 0 ? 'היום! 🎉' : inDays === 1 ? 'מחר' : `בעוד ${inDays} ימים`}</span>
+        </button>
+      ))}
+      {canEdit && (
+        <button className="set-link" onClick={() => openSheet({ kind: 'birthday', draft: {} })}>
+          <IconPlus size={16} /> הוספת יום הולדת
+        </button>
       )}
     </Section>
   );

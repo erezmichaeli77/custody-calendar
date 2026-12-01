@@ -2,9 +2,10 @@ import { motion } from 'motion/react';
 import { useMemo } from 'react';
 import { ownerOf } from '../lib/custody';
 import { type DateKey, MONTHS_HE, WEEKDAYS_HE, addDays, parseKey, relativeDayLabel, weekday } from '../lib/dates';
-import { categoryMeta, clockLabel, eventTimeLabel, eventsByDay } from '../lib/events';
+import { categoryMeta, clockLabel, eventIcon, eventTimeLabel, eventsByDay } from '../lib/events';
+import { ageLabel, birthdaysByDay } from '../lib/birthdays';
 import { hebrewDate, holidaysOn } from '../lib/hebrew';
-import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
+import { useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
 import { DeviceCalendar } from '../plugins/deviceCalendar';
 import { IconSwap } from '../components/Icons';
@@ -15,14 +16,15 @@ export function AgendaScreen() {
   const today = useStore((s) => s.today);
   const overrides = useStore((s) => s.overrides);
   const events = useVisibleEvents();
+  const birthdays = useStore((s) => s.birthdays);
   const prefs = useStore((s) => s.prefs);
   const openSheet = useStore((s) => s.openSheet);
-  const canEdit = useCanEdit();
   const name = useName();
 
   const end = addDays(today, DAYS - 1);
   const shared = useMemo(() => eventsByDay(events, today, end), [events, today, end]);
   const device = useDeviceEvents(today, end);
+  const bdays = useMemo(() => birthdaysByDay(birthdays, today, end), [birthdays, today, end]);
 
   const days = useMemo(() => {
     const out: { key: DateKey; items: React.ReactNode[] }[] = [];
@@ -43,6 +45,17 @@ export function AgendaScreen() {
           </div>,
         );
       }
+      for (const o of bdays.get(key) ?? []) {
+        items.push(
+          <div key={`bd-${o.b.id}`} className={`ag-item bday o-${owner}`}>
+            <span className="ag-icon">{o.b.icon || '🎂'}</span>
+            <span className="ag-title">
+              יום הולדת ל{o.b.name}
+              {o.age !== null && <small> · {ageLabel(o.age)}</small>}
+            </span>
+          </div>,
+        );
+      }
       for (const h of holidaysOn(key, prefs.holidays)) {
         items.push(
           <div key={`hol-${h.title}`} className={`ag-item hol k-${h.kind}`}>
@@ -56,7 +69,7 @@ export function AgendaScreen() {
         const cont = e.start_date < key;
         items.push(
           <button key={`ev-${e.id}`} className="ag-item ev" style={{ '--c': meta.color } as React.CSSProperties} onClick={() => openSheet({ kind: 'day', date: key })}>
-            <span className="ag-icon">{meta.emoji}</span>
+            <span className="ag-icon">{eventIcon(e)}</span>
             <span className="ag-title">
               {e.title}
               {cont && <small> (המשך)</small>}
@@ -77,13 +90,13 @@ export function AgendaScreen() {
       if (i === 0 || items.length > 0) out.push({ key, items });
     }
     return out;
-  }, [today, overrides, shared, device, prefs.holidays, name, openSheet]);
+  }, [today, overrides, shared, device, bdays, prefs.holidays, name, openSheet]);
 
   return (
     <div className="screen agenda-screen">
       <header className="page-head">
         <h1>מה קורה בקרוב</h1>
-        <p>{DAYS} הימים הבאים — {canEdit ? 'מעברים, חגים ואירועים' : 'מעברים וחגים'}</p>
+        <p>{DAYS} הימים הבאים — מעברים, חגים, אירועים וימי הולדת</p>
       </header>
       <div className="agenda">
         {days.map(({ key, items }, idx) => {

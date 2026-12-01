@@ -86,6 +86,8 @@ async function main() {
   fs.mkdirSync(path.join(__dirname, '..', 'public'), { recursive: true });
   await sharp(await zoomedVisible(512)).toFile(path.join(__dirname, '..', 'public', 'icon-512.png'));
   await sharp(await zoomedVisible(192)).toFile(path.join(__dirname, '..', 'public', 'icon-192.png'));
+  // The logo as it appears on the home screen, for README / store listings.
+  await sharp(await zoomedVisible(1024)).toFile(path.join(__dirname, '..', 'assets', 'app-icon-1024.png'));
   console.log('assets generated');
 }
 

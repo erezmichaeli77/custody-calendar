@@ -15,7 +15,8 @@ import {
   shiftMonth,
   weekday,
 } from '../lib/dates';
-import { categoryMeta, eventsByDay } from '../lib/events';
+import { type BirthdayOccurrence, birthdaysByDay } from '../lib/birthdays';
+import { categoryMeta, eventIcon } from '../lib/events';
 import { type Holiday, hebrewDate, hebrewMonthSpan, holidaysOn } from '../lib/hebrew';
 import { haptic } from '../lib/native';
 import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
@@ -40,7 +41,8 @@ export function MonthScreen() {
   const cells = useMemo(() => monthGrid(month), [month]);
   const from = cells[0].key;
   const to = cells[cells.length - 1].key;
-  const shared = useMemo(() => eventsByDay(events, from, to), [events, from, to]);
+  const birthdays = useStore((s) => s.birthdays);
+  const bdays = useMemo(() => birthdaysByDay(birthdays, from, to), [birthdays, from, to]);
   const device = useDeviceEvents(from, to);
 
   const go = (delta: number) => {
@@ -126,8 +128,10 @@ export function MonthScreen() {
               onDragStart={() => (dragging.current = true)}
               onDragEnd={onDragEnd}
             >
-              {weeks.map((week, r) => (
-                <div className="week" key={r}>
+              {weeks.map((week, r) => {
+                const { placed, lanes, overflow } = weekLanes(week, events, bdays, overrides);
+                return (
+                <div className="week" key={r} style={{ '--lanes': lanes } as React.CSSProperties}>
                   {week.map((c, i) =>
                     c.inMonth ? (
                       <Tile
@@ -137,7 +141,7 @@ export function MonthScreen() {
                         isToday={c.key === today}
                         isPast={c.key < today}
                         overrides={overrides}
-                        shared={shared.get(c.key)}
+                        extra={overflow[i]}
                         device={device.get(c.key)}
                         holidays={holidaysOn(c.key, prefs.holidays)}
                         showHeb={prefs.showHebrewDates}
@@ -161,8 +165,20 @@ export function MonthScreen() {
                       {name(run.owner)}
                     </div>
                   ))}
+                  {placed.map((it) => (
+                    <div
+                      key={it.key}
+                      className={`ebar ${it.kind === 'birthday' ? `bday o-${it.owner}` : ''} ${it.cutStart ? 'cut-s' : ''} ${it.cutEnd ? 'cut-e' : ''} ${it.from === it.to ? 'single' : ''}`}
+                      style={{ gridColumn: `${it.from + 1} / ${it.to + 2}`, '--lane': it.lane, '--c': it.color } as React.CSSProperties}
+                      aria-hidden="true"
+                    >
+                      <span className="ebar-icon">{it.icon}</span>
+                      <span className="ebar-label">{it.label}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
+                );
+              })}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -273,6 +289,89 @@ export function TodayStrip() {
   );
 }
 
+const MAX_LANES = 2;
+
+interface LaneItem {
+  key: string;
+  kind: 'event' | 'birthday';
+  from: number;
+  to: number;
+  label: string;
+  icon: string;
+  color?: string;
+  owner?: Owner;
+  cutStart: boolean; // continues from the previous week
+  cutEnd: boolean; // continues into the next week
+  lane: number;
+}
+
+/**
+ * Event and birthday bars for one week row. Multi-day events become a single
+ * bar; up to MAX_LANES rows of bars, anything beyond is counted per day.
+ */
+function weekLanes(
+  week: { key: DateKey; inMonth: boolean }[],
+  events: SharedEvent[],
+  bdays: Map<DateKey, BirthdayOccurrence[]>,
+  overrides: OverrideMap,
+) {
+  const idx = week.map((c, i) => (c.inMonth ? i : -1)).filter((i) => i >= 0);
+  const overflow = new Array<number>(7).fill(0);
+  if (idx.length === 0) return { placed: [] as LaneItem[], lanes: 0, overflow };
+  const first = week[idx[0]].key;
+  const last = week[idx[idx.length - 1]].key;
+  const items: LaneItem[] = [];
+
+  for (const e of events) {
+    if (e.end_date < first || e.start_date > last) continue;
+    const s = e.start_date < first ? first : e.start_date;
+    const t = e.end_date > last ? last : e.end_date;
+    items.push({
+      key: 'e' + e.id,
+      kind: 'event',
+      from: week.findIndex((c) => c.key === s),
+      to: week.findIndex((c) => c.key === t),
+      label: e.title,
+      icon: eventIcon(e),
+      color: categoryMeta(e.category).color,
+      cutStart: e.start_date < first,
+      cutEnd: e.end_date > last,
+      lane: 0,
+    });
+  }
+  for (const i of idx) {
+    for (const o of bdays.get(week[i].key) ?? []) {
+      items.push({
+        key: 'b' + o.b.id + o.date,
+        kind: 'birthday',
+        from: i,
+        to: i,
+        label: o.b.name,
+        icon: o.b.icon || '🎂',
+        owner: ownerOf(o.date, overrides),
+        cutStart: false,
+        cutEnd: false,
+        lane: 0,
+      });
+    }
+  }
+
+  items.sort((a, b) => a.from - b.from || b.to - b.from - (a.to - a.from));
+  const laneEnds: number[] = [];
+  const placed: LaneItem[] = [];
+  for (const it of items) {
+    let lane = laneEnds.findIndex((end) => end < it.from);
+    if (lane === -1 && laneEnds.length < MAX_LANES) lane = laneEnds.length;
+    if (lane === -1) {
+      for (let d = it.from; d <= it.to; d++) overflow[d]++;
+      continue;
+    }
+    laneEnds[lane] = it.to;
+    placed.push({ ...it, lane });
+  }
+  return { placed, lanes: laneEnds.length, overflow };
+}
+
 /** Consecutive days with the same parent inside one week row (current month only). */
 function stretches(week: { key: DateKey; inMonth: boolean }[], overrides: OverrideMap) {
   const out: { from: number; to: number; owner: Owner }[] = [];
@@ -323,7 +422,7 @@ interface TileProps {
   isToday: boolean;
   isPast: boolean;
   overrides: OverrideMap;
-  shared?: SharedEvent[];
+  extra: number; // events/birthdays that did not fit in the bars
   device?: DayDeviceEvent[];
   holidays: Holiday[];
   showHeb: boolean;
@@ -357,10 +456,8 @@ const Tile = memo(function Tile(p: TileProps) {
     timer.current = null;
   };
 
-  const sharedList = p.shared ?? [];
   const deviceList = p.device ?? [];
-  const chips = sharedList.slice(0, 2);
-  const more = sharedList.length - chips.length + Math.max(0, deviceList.length - 3);
+  const more = p.extra + Math.max(0, deviceList.length - 3);
 
   return (
     <button
@@ -387,22 +484,13 @@ const Tile = memo(function Tile(p: TileProps) {
         {heb && <span className={`tile-heb ${heb.day === 'א׳' ? 'rc' : ''}`}>{heb.day === 'א׳' ? heb.month : heb.day}</span>}
       </div>
       {hol && <div className={`tile-hol k-${hol.kind}`}>{hol.short}</div>}
-      {(chips.length > 0 || deviceList.length > 0) && (
-        <div className="tile-evs">
-          {chips.map((e) => (
-            <span key={e.id} className="ev-chip" style={{ '--c': categoryMeta(e.category).color } as React.CSSProperties}>
-              {e.title}
-            </span>
+      {(deviceList.length > 0 || more > 0) && (
+        <span className="ev-dots">
+          {deviceList.slice(0, 3).map((e, i) => (
+            <i key={`${e.id}-${i}`} style={{ background: e.calendarColor }} />
           ))}
-          {(deviceList.length > 0 || more > 0) && (
-            <span className="ev-dots">
-              {deviceList.slice(0, 3).map((e, i) => (
-                <i key={`${e.id}-${i}`} style={{ background: e.calendarColor }} />
-              ))}
-              {more > 0 && <em>+{more}</em>}
-            </span>
-          )}
-        </div>
+          {more > 0 && <em>+{more}</em>}
+        </span>
       )}
       {p.selected && (
         <span className="tile-check">

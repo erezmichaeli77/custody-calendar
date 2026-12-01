@@ -33,6 +33,23 @@ function useTheme() {
   }, [theme]);
 }
 
+/** Marks the page as scrolled so the solid top bar can show its divider. */
+function useScrolledFlag() {
+  useEffect(() => {
+    let on = false;
+    const update = () => {
+      const next = window.scrollY > 4;
+      if (next !== on) {
+        on = next;
+        document.documentElement.dataset.scrolled = next ? '1' : '0';
+      }
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+}
+
 /** Data loading, realtime, resume/online handling, midnight roll-over. */
 function useLifecycle() {
   useEffect(() => {
@@ -125,6 +142,7 @@ function useLifecycle() {
 export default function App() {
   useTheme();
   useLifecycle();
+  useScrolledFlag();
   const tab = useStore((s) => s.tab);
   const canEdit = useStore((s) => s.prefs.editorMode && s.isEditor);
 

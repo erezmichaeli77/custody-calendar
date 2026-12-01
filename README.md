@@ -3,7 +3,7 @@
 One Android app (plus the same app on the web) that shows which home the kids are at, every day, for the whole family.
 Everyone sees changes in real time. Only the editor can change anything.
 
-<img src="src/assets/art.webp" width="180" alt="">
+<img src="assets/app-icon-1024.png" width="140" alt="לוח ראות app icon">
 
 ## What it does
 
@@ -13,8 +13,9 @@ Everyone sees changes in real time. Only the editor can change anything.
 | **Today card** | Who has the kids today, how many days until the next handover, today's holiday and events. |
 | **Upcoming** | The next 45 days: handovers, holidays, shared events and (optionally) your own calendars. |
 | **Year view** | 12 mini-months plus fairness stats: days per home, Friday/Saturday split, chag-day split, number of changed days. |
-| **Two modes** | **Viewer** (default, e.g. the kids' phones): only the custody split, Israeli holidays and Hebrew dates. **Editor**: a checkbox in Settings that requires signing in and unlocks everything below. The server enforces both, so tampering with the app gives a viewer nothing more. |
-| **Events** *(editor)* | School, activities, doctor, trips, birthdays… Mirrored into the editor's Google Calendar. Readable only by the editor, including at the database level. |
+| **Two modes** | **Viewer** (default, e.g. the kids' phones): the custody split, holidays, Hebrew dates, events and birthdays — read only. **Editor**: a checkbox in Settings that requires signing in; adds editing, the phone calendars, Google sync and the change log. The server enforces it, so tampering with the app gives a viewer nothing more. |
+| **Events** | One-off or multi-day events (a weekend trip = one bar across 3 days) with an icon from the built-in library. Everyone sees them; only the editor adds them. Mirrored into the editor's Google Calendar. |
+| **Birthdays** | Yearly, managed in Settings, visible to everyone; on the calendar they take the colour of the parent who has the kids that day, with the age when the birth year is known. |
 | **My calendars** *(editor)* | Personal and work calendars from the phone, overlaid on the month. They are read on the device and never uploaded. |
 | **Change log** | Every change is recorded server-side (who, when, what, note), with one-tap revert. |
 | **Offline** | The last data is cached, so the app opens instantly and works without a connection (read-only). |
@@ -29,11 +30,12 @@ React 19 + TypeScript + Vite  ──►  Capacitor 9 (Android)
         ▼
 Supabase (free tier)  ── Postgres + Row Level Security + Realtime + Auth
    overrides      custody changes (date → home)
-   cc_events      events (editor-only)
+   cc_events      events (with icon)
+   cc_birthdays   yearly birthdays
    settings       display names
    cc_audit_log   change log (written only by server functions)
    cc_editors     who may edit
-   rpc: cc_apply_custody · cc_save_event · cc_delete_event · cc_set_settings · cc_whoami
+   rpc: cc_apply_custody · cc_save_event · cc_delete_event · cc_save_birthday · cc_delete_birthday · cc_set_settings · cc_whoami
    fn:  ics-feed  (Google Calendar subscription of custody days)
 ```
 
@@ -43,7 +45,7 @@ Supabase (free tier)  ── Postgres + Row Level Security + Realtime + Auth
 
 ## One-time server setup
 
-1. Open `supabase/migrations/001_v2_secure_editor_events_log.sql`, replace `CHANGE_ME@example.com` with the editor's e-mail, and run it in **Supabase › SQL Editor**. Then run `002_events_editor_only.sql`.
+1. Open `supabase/migrations/001_v2_secure_editor_events_log.sql`, replace `CHANGE_ME@example.com` with the editor's e-mail, and run it in **Supabase › SQL Editor**. Then run `002_events_editor_only.sql` and `003_birthdays_icons_public_events.sql` (in order).
 2. **Authentication › Users › Add user › Create new user**: the same e-mail plus a password, with *Auto Confirm User* ticked.
 3. In the app: **Settings › Editor mode**, then sign in.
 
@@ -74,7 +76,7 @@ keyAlias=…
 keyPassword=…
 ```
 
-Launcher icons and splash screens are generated from `assets/icon-source.jpg` with `node scripts/make-assets.cjs`.
+Logo: `assets/icon-source.jpg` is the original 2048×2048 artwork; `assets/app-icon-1024.png` is the zoomed version used on the home screen. Launcher icons, splash screens and web icons are generated from it with `node scripts/make-assets.cjs`.
 
 ## Web
 

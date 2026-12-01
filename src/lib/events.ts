@@ -45,3 +45,24 @@ export function clockLabel(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
+
+/**
+ * Icon library for events. Picking an icon also sets the event's colour
+ * family (its category), so the calendar stays readable at a glance.
+ */
+export const ICON_GROUPS: { id: EventCategory; label: string; icons: string[] }[] = [
+  { id: 'trip', label: 'חופשות ונסיעות', icons: ['🏖️', '🧳', '✈️', '🚗', '⛺', '🏕️', '⛷️', '🏝️', '🚆', '🗺️'] },
+  { id: 'birthday', label: 'חגיגות', icons: ['🎂', '🎉', '🎁', '🎈', '🥳', '🍰', '🎊'] },
+  { id: 'school', label: 'בית ספר', icons: ['🎒', '📚', '✏️', '🎓', '🏫', '🧪'] },
+  { id: 'activity', label: 'חוגים וספורט', icons: ['⚽', '🏀', '🏊', '🎾', '🥋', '🎹', '🎨', '🎭', '🩰', '🚴'] },
+  { id: 'medical', label: 'בריאות', icons: ['🩺', '🦷', '💊', '🏥', '👓'] },
+  { id: 'family', label: 'משפחה ובית', icons: ['🏠', '👨‍👧‍👦', '👵', '🐶', '🍽️', '🛒'] },
+  { id: 'other', label: 'כללי', icons: ['📌', '⭐', '❤️', '📞', '🎬', '🎵', '🎮', '💼'] },
+];
+
+export const BIRTHDAY_ICONS = ['🎂', '🎉', '🎁', '🎈', '🥳', '🍰', '⭐', '❤️'];
+
+export const categoryOfIcon = (icon: string): EventCategory => ICON_GROUPS.find((g) => g.icons.includes(icon))?.id ?? 'other';
+
+/** The icon shown for an event (older events fall back to their category's emoji). */
+export const eventIcon = (ev: Pick<SharedEvent, 'icon' | 'category'>) => ev.icon || categoryMeta(ev.category).emoji;

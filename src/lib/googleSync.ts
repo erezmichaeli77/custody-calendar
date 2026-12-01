@@ -1,6 +1,7 @@
 import type { SharedEvent } from './api';
 import { type Owner, type OverrideMap, ownerOf } from './custody';
 import { type DateKey, addDays, parseKey, todayKey } from './dates';
+import { eventIcon } from './events';
 import { DeviceCalendar, type DeviceEventInput } from '../plugins/deviceCalendar';
 import { displayName, useStore } from './store';
 
@@ -44,15 +45,6 @@ function writeMap(m: SyncMap) {
   }
 }
 
-const CATEGORY_EMOJI: Record<string, string> = {
-  school: '🎒',
-  activity: '⚽',
-  medical: '🩺',
-  trip: '🧳',
-  birthday: '🎂',
-  family: '👨‍👧‍👦',
-  other: '📌',
-};
 
 function utcMidnight(key: DateKey): number {
   const { y, m, d } = parseKey(key);
@@ -61,7 +53,7 @@ function utcMidnight(key: DateKey): number {
 
 function eventInput(ev: SharedEvent, calendarId: string): DeviceEventInput {
   const description = [ev.notes?.trim(), `— לוח ראות ${eventMarker(ev.id)}`].filter(Boolean).join('\n\n');
-  const title = `${CATEGORY_EMOJI[ev.category] ?? ''} ${ev.title}`.trim();
+  const title = `${eventIcon(ev)} ${ev.title}`.trim();
   const base = { calendarId, title, description, location: ev.location ?? undefined, private: true };
   if (!ev.start_time) {
     return { ...base, allDay: true, start: utcMidnight(ev.start_date), end: utcMidnight(addDays(ev.end_date, 1)), timeZone: 'UTC' };

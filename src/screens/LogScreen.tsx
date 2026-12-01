@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import * as api from '../lib/api';
 import type { AuditEntry } from '../lib/api';
 import { type Owner, ownerOf, scheduledOwner } from '../lib/custody';
-import { formatClock, formatMedium, timeAgo } from '../lib/dates';
-import { categoryMeta } from '../lib/events';
+import { MONTHS_HE, formatClock, formatMedium, timeAgo } from '../lib/dates';
+import { eventIcon } from '../lib/events';
 import { haptic } from '../lib/native';
 import { useName, useStore } from '../lib/store';
 import { IconEdit, IconPlus, IconRefresh, IconTrash, IconUndo } from '../components/Icons';
@@ -145,12 +145,20 @@ function LogEntry({ entry, onReverted }: { entry: AuditEntry; onReverted: () => 
     icon = <IconTrash size={16} />;
     title = 'אירוע נמחק';
     tone = 'delete';
+  } else if (entry.action.startsWith('birthday.')) {
+    const verb = entry.action === 'birthday.create' ? 'נוסף' : entry.action === 'birthday.delete' ? 'נמחק' : 'עודכן';
+    icon = entry.action === 'birthday.delete' ? <IconTrash size={16} /> : <span>🎂</span>;
+    title = `יום הולדת ${verb}`;
+    tone = entry.action === 'birthday.create' ? 'create' : entry.action === 'birthday.delete' ? 'delete' : 'update';
   } else if (entry.action === 'settings.update') {
     title = 'הגדרות עודכנו';
     tone = 'update';
   }
 
-  const ev = !isCustody ? (changes[0]?.after ?? changes[0]?.before) : null;
+  const isBirthday = entry.action.startsWith('birthday.');
+  const row = !isCustody ? (changes[0]?.after ?? changes[0]?.before) : null;
+  const ev = row && !isBirthday && row.start_date ? row : null;
+  const bd = row && isBirthday ? row : null;
 
   return (
     <article className={`log-entry t-${tone}`}>
@@ -181,8 +189,14 @@ function LogEntry({ entry, onReverted }: { entry: AuditEntry; onReverted: () => 
 
         {ev && (
           <div className="le-event">
-            <span>{categoryMeta(ev.category).emoji}</span> <b>{ev.title}</b> · {formatMedium(ev.start_date)}
+            <span>{eventIcon(ev)}</span> <b>{ev.title}</b> · {formatMedium(ev.start_date)}
             {ev.end_date && ev.end_date !== ev.start_date ? ` – ${formatMedium(ev.end_date)}` : ''}
+          </div>
+        )}
+
+        {bd && (
+          <div className="le-event">
+            <span>{bd.icon || '🎂'}</span> <b>{bd.name}</b> · {bd.day} ב{MONTHS_HE[(bd.month ?? 1) - 1]}
           </div>
         )}
 

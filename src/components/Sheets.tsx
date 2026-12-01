@@ -1,10 +1,10 @@
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import * as api from '../lib/api';
-import type { EventCategory, SharedEvent } from '../lib/api';
+import type { SharedEvent } from '../lib/api';
 import { type Owner, OWNERS, isChanged, ownerOf, scheduledOwner } from '../lib/custody';
-import { type DateKey, addDays, formatLong, formatMedium, hhmm, relativeDayLabel, timeAgo } from '../lib/dates';
-import { CATEGORIES, eventsByDay } from '../lib/events';
+import { type DateKey, addDays, diffDays, formatLong, formatMedium, hhmm, relativeDayLabel, timeAgo } from '../lib/dates';
+import { categoryMeta, categoryOfIcon, eventsByDay } from '../lib/events';
 import { syncEvent, unsyncEvent } from '../lib/googleSync';
 import { hebrewDate, hebrewYear, holidaysOn } from '../lib/hebrew';
 import { haptic } from '../lib/native';
@@ -14,6 +14,9 @@ import { Segmented, Toggle } from './Chrome';
 import { IconEdit, IconLock, IconPlus, IconTrash, IconUndo } from './Icons';
 import { Sheet } from './Sheet';
 import { ShareSheet } from './ShareSheet';
+import { BirthdaySheet } from './BirthdaySheet';
+import { birthdaysByDay } from '../lib/birthdays';
+import { IconPicker } from './IconPicker';
 import { DayTimeline } from './DayTimeline';
 
 export function SheetHost() {
@@ -41,6 +44,8 @@ function SheetSwitch({ sheet }: { sheet: SheetState }) {
       return <NamesSheet />;
     case 'share':
       return <ShareSheet month={sheet.month} />;
+    case 'birthday':
+      return <BirthdaySheet draft={sheet.draft} />;
   }
 }
 
@@ -65,6 +70,8 @@ function DaySheet({ date }: { date: DateKey }) {
   const heb = hebrewDate(date);
   const holidays = holidaysOn(date, prefs.holidays);
   const shared = useMemo(() => eventsByDay(events, date, date).get(date) ?? [], [events, date]);
+  const birthdayList = useStore((s) => s.birthdays);
+  const bdays = useMemo(() => birthdaysByDay(birthdayList, date, date).get(date) ?? [], [birthdayList, date]);
   const device = useDeviceEvents(date, date).get(date) ?? [];
   const rel = relativeDayLabel(date);
 
@@ -171,16 +178,27 @@ function DaySheet({ date }: { date: DateKey }) {
         </section>
       )}
 
-      {canEdit && (
+      {(canEdit || shared.length > 0 || bdays.length > 0) && (
         <section className="ds-section">
           <div className="ds-head">
             <h3>לוח הזמנים של היום</h3>
-            <button className="link-btn" onClick={() => openSheet({ kind: 'event', draft: { start_date: date, end_date: date, category: 'other' } })}>
-              <IconPlus size={16} /> הוסף
-            </button>
+            {canEdit && (
+              <button className="link-btn" onClick={() => openSheet({ kind: 'event', draft: { start_date: date, end_date: date, category: 'other' } })}>
+                <IconPlus size={16} /> הוסף
+              </button>
+            )}
           </div>
-          <DayTimeline date={date} isToday={rel === 'היום'} shared={shared} device={prefs.deviceCalendars.enabled ? device : []} onShared={(e) => openSheet({ kind: 'event', draft: e })} />
-          {!prefs.deviceCalendars.enabled && <div className="fine left">אפשר להציג כאן גם את היומן האישי ויומן העבודה — בהגדרות › היומנים שלי.</div>}
+          <DayTimeline
+            date={date}
+            isToday={rel === 'היום'}
+            owner={owner}
+            shared={shared}
+            birthdays={bdays}
+            device={canEdit && prefs.deviceCalendars.enabled ? device : []}
+            onShared={canEdit ? (e) => openSheet({ kind: 'event', draft: e }) : undefined}
+            onBirthday={canEdit ? (b) => openSheet({ kind: 'birthday', draft: b }) : undefined}
+          />
+          {canEdit && !prefs.deviceCalendars.enabled && <div className="fine left">אפשר להציג כאן גם את היומן האישי ויומן העבודה — בהגדרות › היומנים שלי.</div>}
         </section>
       )}
     </Sheet>
@@ -198,7 +216,7 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
   const isNew = !draft.id;
 
   const [title, setTitle] = useState(draft.title ?? '');
-  const [category, setCategory] = useState<EventCategory>((draft.category as EventCategory) ?? 'other');
+  const [icon, setIcon] = useState<string>(draft.icon || (draft.category ? categoryMeta(draft.category).emoji : '📌'));
   const [startDate, setStartDate] = useState(draft.start_date);
   const [endDate, setEndDate] = useState(draft.end_date ?? draft.start_date);
   const [allDay, setAllDay] = useState(!draft.start_time);
@@ -223,7 +241,8 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
       const saved = await api.saveEvent({
         id: draft.id,
         title: title.trim(),
-        category,
+        category: categoryOfIcon(icon),
+        icon,
         start_date: startDate,
         end_date: endDate,
         start_time: allDay ? null : startTime,
@@ -280,7 +299,7 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
       onClose={close}
       tall
       title={isNew ? 'אירוע חדש' : 'עריכת אירוע'}
-      subtitle="נראה רק במצב עורך · מסונכרן ל-Google אם הסנכרון פעיל"
+      subtitle="כולם יראו אותו בלוח · מסונכרן ל-Google אם הסנכרון פעיל"
       footer={
         <div className="foot-actions">
           {!isNew && (
@@ -300,15 +319,8 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
       </label>
 
       <div className="field">
-        <span>סוג</span>
-        <div className="cat-grid">
-          {CATEGORIES.map((c) => (
-            <button key={c.id} className={`cat ${category === c.id ? 'on' : ''}`} style={{ '--c': c.color } as React.CSSProperties} onClick={() => setCategory(c.id)}>
-              <span>{c.emoji}</span>
-              {c.label}
-            </button>
-          ))}
-        </div>
+        <span>אייקון</span>
+        <IconPicker value={icon} onChange={setIcon} />
       </div>
 
       <div className="field-row">
@@ -330,6 +342,13 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
           <span>עד תאריך</span>
           <input className="input" type="date" value={endDate} min={startDate} onChange={(e) => e.target.value && setEndDate(e.target.value)} />
         </label>
+      </div>
+      <div className="span-chips">
+        {[1, 2, 3, 7].map((n) => (
+          <button key={n} className={`chip ${diffDays(startDate, endDate) + 1 === n ? 'on' : ''}`} onClick={() => setEndDate(addDays(startDate, n - 1))}>
+            {n === 1 ? 'יום אחד' : n === 7 ? 'שבוע' : `${n} ימים`}
+          </button>
+        ))}
       </div>
 
       <div className="field switch-field">

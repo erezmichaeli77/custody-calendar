@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import * as api from './api';
-import type { AuditEntry, Names, SharedEvent } from './api';
+import type { AuditEntry, Birthday, Names, SharedEvent } from './api';
 import type { OverrideMap } from './custody';
 import { type DateKey, type MonthRef, monthOf, todayKey } from './dates';
 import { loadPrefs, savePrefs, type Prefs } from './prefs';
@@ -13,6 +13,7 @@ export type SheetState =
   | { kind: 'signin' }
   | { kind: 'apply'; target: 'araz' | 'hila' | 'schedule' }
   | { kind: 'names' }
+  | { kind: 'birthday'; draft: Partial<Birthday> }
   | { kind: 'share'; month: MonthRef };
 
 export interface Toast {
@@ -28,6 +29,7 @@ const CACHE_KEY = 'cc.cache.v2';
 interface Cached {
   overrides: OverrideMap;
   events: SharedEvent[];
+  birthdays?: Birthday[];
   names: Names;
   serverV2: boolean;
   savedAt: number;
@@ -57,6 +59,7 @@ interface State {
   // shared data
   overrides: OverrideMap;
   events: SharedEvent[];
+  birthdays: Birthday[];
   names: Names;
   serverV2: boolean;
   status: SyncStatus;
@@ -114,6 +117,7 @@ export const useStore = create<State>((set, get) => ({
 
   overrides: cache?.overrides ?? {},
   events: cache?.events ?? [],
+  birthdays: cache?.birthdays ?? [],
   names: cache?.names ?? { araz: 'ארז', hila: 'הילה' },
   serverV2: cache?.serverV2 ?? true,
   status: 'loading',
@@ -193,10 +197,8 @@ export const useName = () => {
   return (o: 'araz' | 'hila') => displayName(o, names, style);
 };
 
-const NO_EVENTS: SharedEvent[] = [];
-
 /**
- * Events are personal to the editor: viewers (the kids' phones) only see the
- * custody split and holidays. The server enforces the same rule (RLS).
+ * Events added in the app are shared with everyone (viewers too).
+ * Only the phone's own calendars stay private to the editor.
  */
-export const useVisibleEvents = () => useStore((s) => (s.prefs.editorMode && s.isEditor ? s.events : NO_EVENTS));
+export const useVisibleEvents = () => useStore((s) => s.events);
