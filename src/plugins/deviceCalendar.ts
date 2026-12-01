@@ -57,7 +57,8 @@ export interface DeviceCalendarPlugin {
   createEvent(o: DeviceEventInput): Promise<{ id: string }>;
   updateEvent(o: DeviceEventInput & { id: string }): Promise<{ updated: number }>;
   deleteEvent(o: { id: string }): Promise<{ deleted: number }>;
-  findEvents(o: { calendarId: string; marker: string }): Promise<{ events: { id: string; description: string | null }[] }>;
+  /** Events whose description contains `marker` and/or whose title is exactly one of `titles`. */
+  findEvents(o: { calendarId: string; marker?: string; titles?: string[] }): Promise<{ events: { id: string; description: string | null; title?: string | null }[] }>;
   openEvent(o: { id: string; begin?: number; end?: number }): Promise<void>;
 }
 
@@ -120,11 +121,11 @@ class DeviceCalendarWeb extends WebPlugin implements DeviceCalendarPlugin {
     this.store = this.store.filter((e) => e.id !== o.id);
     return { deleted: n - this.store.length };
   }
-  async findEvents(o: { calendarId: string; marker: string }) {
+  async findEvents(o: { calendarId: string; marker?: string; titles?: string[] }) {
     return {
       events: this.store
-        .filter((e) => e.calendarId === o.calendarId && (e.description ?? '').includes(o.marker))
-        .map((e) => ({ id: e.id, description: e.description ?? null })),
+        .filter((e) => e.calendarId === o.calendarId && ((!!o.marker && (e.description ?? '').includes(o.marker)) || (o.titles ?? []).includes(e.title)))
+        .map((e) => ({ id: e.id, description: e.description ?? null, title: e.title })),
     };
   }
   async openEvent() {

@@ -328,7 +328,10 @@ public class DeviceCalendarPlugin extends Plugin {
         }
     }
 
-    /** Events in one calendar whose description contains `marker`. */
+    /**
+     * Events in one calendar whose description contains `marker` and/or whose
+     * title is exactly one of `titles` (either one matches).
+     */
     @PluginMethod
     public void findEvents(PluginCall call) {
         if (!granted()) {
@@ -337,19 +340,41 @@ public class DeviceCalendarPlugin extends Plugin {
         }
         String calendarId = call.getString("calendarId");
         String marker = call.getString("marker");
-        if (calendarId == null || marker == null || marker.isEmpty()) {
-            call.reject("calendarId and marker are required");
+        List<String> titles = new ArrayList<>();
+        JSArray t = call.getArray("titles");
+        if (t != null) {
+            for (int i = 0; i < t.length(); i++) {
+                String s = t.optString(i, null);
+                if (s != null && !s.isEmpty()) titles.add(s);
+            }
+        }
+        boolean hasMarker = marker != null && !marker.isEmpty();
+        if (calendarId == null || (!hasMarker && titles.isEmpty())) {
+            call.reject("calendarId and a marker or titles are required");
             return;
         }
+        List<String> args = new ArrayList<>();
+        args.add(calendarId);
+        List<String> any = new ArrayList<>();
+        if (hasMarker) {
+            any.add(Events.DESCRIPTION + " LIKE ? ESCAPE '\\'");
+            args.add("%" + marker.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        }
+        if (!titles.isEmpty()) {
+            StringBuilder in = new StringBuilder(Events.TITLE + " IN (");
+            for (int i = 0; i < titles.size(); i++) in.append(i == 0 ? "?" : ",?");
+            any.add(in.append(")").toString());
+            args.addAll(titles);
+        }
+        String sel = Events.CALENDAR_ID + " = ? AND " + Events.DELETED + " = 0 AND (" + String.join(" OR ", any) + ")";
         JSArray out = new JSArray();
-        String sel = Events.CALENDAR_ID + " = ? AND " + Events.DELETED + " = 0 AND " + Events.DESCRIPTION + " LIKE ? ESCAPE '\\'";
-        String like = "%" + marker.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        try (Cursor c = resolver().query(Events.CONTENT_URI, new String[] { Events._ID, Events.DESCRIPTION }, sel, new String[] { calendarId, like }, null)) {
+        try (Cursor c = resolver().query(Events.CONTENT_URI, new String[] { Events._ID, Events.DESCRIPTION, Events.TITLE }, sel, args.toArray(new String[0]), null)) {
             if (c != null) {
                 while (c.moveToNext()) {
                     JSObject o = new JSObject();
                     o.put("id", String.valueOf(c.getLong(0)));
                     o.put("description", c.getString(1));
+                    o.put("title", c.getString(2));
                     out.put(o);
                 }
             }

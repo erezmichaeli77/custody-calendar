@@ -171,29 +171,42 @@ export async function unsyncEvent(id: string): Promise<void> {
 
 // ─── Custody ────────────────────────────────────────────────────────────────
 
+const CUSTODY_RE = /\[cc-custody:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):(araz|hila)\]/;
+
+/** Exact titles of the stretches ("🏠 אצל ארז"), to catch copies whose tag got lost. */
+function custodyTitles(): string[] {
+  const { names } = useStore.getState();
+  return (['araz', 'hila'] as Owner[]).map((o) => `🏠 אצל ${displayName(o, names, 'names')}`);
+}
+
+/**
+ * Exactly one copy per stretch, in the current look. Everything else this app
+ * wrote — duplicates, copies from older versions, stretches that changed,
+ * copies whose tag can't be read — is deleted and written again. Stretches that
+ * ended before the window are history and stay as they are.
+ */
 async function reconcileCustodyIn(calendarId: string, overrides: OverrideMap) {
   const res = { created: 0, removed: 0 };
   const runs = custodyRuns(overrides);
   const windowStart = runs[0]?.start ?? todayKey();
   const desired = new Map(runs.map((r) => [runKey(r), r]));
 
-  const existing = await DeviceCalendar.findEvents({ calendarId, marker: CUSTODY_TAG });
+  const existing = await DeviceCalendar.findEvents({ calendarId, marker: CUSTODY_TAG, titles: custodyTitles() });
   const seen = new Set<string>();
   for (const e of existing.events) {
-    const m = /\[cc-custody:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):(araz|hila)\]/.exec(e.description ?? '');
-    if (!m) continue;
-    const key = `${m[1]}:${m[2]}:${m[3]}`;
-    const keep = desired.has(key) && !seen.has(key);
-    if (keep) {
-      seen.add(key);
-      // written by an older version (no colour yet) → rewrite it in place
-      if (!(e.description ?? '').includes(CUSTODY_STYLE)) await DeviceCalendar.updateEvent({ ...custodyInput(desired.get(key)!, calendarId), id: e.id });
+    const d = e.description ?? '';
+    const m = CUSTODY_RE.exec(d);
+    const key = m ? `${m[1]}:${m[2]}:${m[3]}` : null;
+    if (m && key && !seen.has(key)) {
+      const history = m[2] < windowStart;
+      const current = desired.has(key) && d.includes(CUSTODY_STYLE);
+      if (history || current) {
+        seen.add(key);
+        continue;
+      }
     }
-    // Stretches that ended before the window are history — leave them alone.
-    else if (m[2] >= windowStart || seen.has(key)) {
-      await DeviceCalendar.deleteEvent({ id: e.id });
-      res.removed++;
-    }
+    await DeviceCalendar.deleteEvent({ id: e.id });
+    res.removed++;
   }
   for (const [key, r] of desired) {
     if (seen.has(key)) continue;
@@ -282,6 +295,16 @@ export async function reconcileAll(events: SharedEvent[]): Promise<SyncReport> {
     const c = await reconcileCustody();
     rep.custodyCreated = c.created;
     rep.custodyRemoved = c.removed;
+    // stretches left behind in calendars that are no longer ticked
+    const { calendars } = await DeviceCalendar.listCalendars();
+    for (const cal of calendars) {
+      if (!cal.writable || cals.includes(cal.id)) continue;
+      const left = await DeviceCalendar.findEvents({ calendarId: cal.id, marker: CUSTODY_TAG });
+      for (const e of left.events) {
+        await DeviceCalendar.deleteEvent({ id: e.id });
+        rep.custodyRemoved++;
+      }
+    }
   }
   return rep;
 }
