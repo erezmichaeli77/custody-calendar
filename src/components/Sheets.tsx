@@ -8,7 +8,7 @@ import { CATEGORIES, categoryMeta, clockLabel, eventTimeLabel, eventsByDay } fro
 import { syncEvent, unsyncEvent } from '../lib/googleSync';
 import { hebrewDate, hebrewYear, holidaysOn } from '../lib/hebrew';
 import { haptic } from '../lib/native';
-import { type SheetState, useCanEdit, useName, useStore } from '../lib/store';
+import { type SheetState, useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
 import { DeviceCalendar } from '../plugins/deviceCalendar';
 import { Segmented, Toggle } from './Chrome';
@@ -45,7 +45,7 @@ function SheetSwitch({ sheet }: { sheet: SheetState }) {
 
 function DaySheet({ date }: { date: DateKey }) {
   const overrides = useStore((s) => s.overrides);
-  const events = useStore((s) => s.events);
+  const events = useVisibleEvents();
   const prefs = useStore((s) => s.prefs);
   const close = useStore((s) => s.closeSheet);
   const openSheet = useStore((s) => s.openSheet);
@@ -168,26 +168,26 @@ function DaySheet({ date }: { date: DateKey }) {
         </section>
       )}
 
-      <section className="ds-section">
-        <div className="ds-head">
-          <h3>אירועים משותפים</h3>
-          {canEdit && (
+      {canEdit && (
+        <section className="ds-section">
+          <div className="ds-head">
+            <h3>אירועים</h3>
             <button className="link-btn" onClick={() => openSheet({ kind: 'event', draft: { start_date: date, end_date: date, category: 'other' } })}>
               <IconPlus size={16} /> הוסף
             </button>
+          </div>
+          {shared.length === 0 ? (
+            <div className="empty-line">אין אירועים ביום הזה</div>
+          ) : (
+            shared.map((e) => <SharedEventRow key={e.id} ev={e} onEdit={() => openSheet({ kind: 'event', draft: e })} />)
           )}
-        </div>
-        {shared.length === 0 ? (
-          <div className="empty-line">אין אירועים משותפים ביום הזה</div>
-        ) : (
-          shared.map((e) => <SharedEventRow key={e.id} ev={e} onEdit={canEdit ? () => openSheet({ kind: 'event', draft: e }) : undefined} />)
-        )}
-      </section>
+        </section>
+      )}
 
-      {prefs.deviceCalendars.enabled && (
+      {canEdit && prefs.deviceCalendars.enabled && (
         <section className="ds-section">
           <div className="ds-head">
-            <h3>מהיומנים שלי</h3>
+            <h3>מהיומנים בטלפון</h3>
           </div>
           {device.length === 0 ? (
             <div className="empty-line">אין אירועים ביומנים שנבחרו</div>
@@ -326,7 +326,7 @@ function EventSheet({ draft }: { draft: Partial<SharedEvent> & { start_date: Dat
       onClose={close}
       tall
       title={isNew ? 'אירוע חדש' : 'עריכת אירוע'}
-      subtitle="אירוע משותף — כל מי שמשתמש באפליקציה יראה אותו"
+      subtitle="נראה רק במצב עורך · מסונכרן ל-Google אם הסנכרון פעיל"
       footer={
         <div className="foot-actions">
           {!isNew && (
@@ -523,6 +523,7 @@ function SignInSheet() {
     try {
       const who = await api.signIn(email, password);
       setEditor(who.email, true);
+      useStore.getState().refresh(true); // load the editor-only events
       setPrefs({ editorMode: true });
       haptic.success();
       toast(`מצב עורך פעיל — שלום ${who.actor}`, 'success');

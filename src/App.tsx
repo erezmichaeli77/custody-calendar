@@ -55,6 +55,7 @@ function useLifecycle() {
       try {
         const who = await api.whoAmI();
         s().setEditor(who.email, who.is_editor);
+        if (who.is_editor) s().refresh(true); // editor-only events need the session
         if (!who.is_editor) s().setPrefs({ editorMode: false });
       } catch {
         // Offline: trust the stored session until we can verify.

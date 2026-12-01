@@ -31,7 +31,7 @@ export async function loadCalendars(force = false): Promise<DeviceCalendarInfo[]
  * keyed by day. Empty when the feature is off or permission is missing.
  */
 export function useDeviceEvents(from: DateKey, to: DateKey): Map<DateKey, DayDeviceEvent[]> {
-  const enabled = useStore((s) => s.prefs.deviceCalendars.enabled);
+  const enabled = useStore((s) => s.prefs.deviceCalendars.enabled && s.prefs.editorMode && s.isEditor);
   const selected = useStore((s) => s.prefs.deviceCalendars.selected);
   const [tick, setTick] = useState(version);
   const [byDay, setByDay] = useState<Map<DateKey, DayDeviceEvent[]>>(new Map());

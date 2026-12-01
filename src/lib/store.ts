@@ -191,3 +191,11 @@ export const useName = () => {
   const style = useStore((s) => s.prefs.nameStyle);
   return (o: 'araz' | 'hila') => displayName(o, names, style);
 };
+
+const NO_EVENTS: SharedEvent[] = [];
+
+/**
+ * Events are personal to the editor: viewers (the kids' phones) only see the
+ * custody split and holidays. The server enforces the same rule (RLS).
+ */
+export const useVisibleEvents = () => useStore((s) => (s.prefs.editorMode && s.isEditor ? s.events : NO_EVENTS));

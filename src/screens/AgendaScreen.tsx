@@ -4,7 +4,7 @@ import { ownerOf } from '../lib/custody';
 import { type DateKey, MONTHS_HE, WEEKDAYS_HE, addDays, parseKey, relativeDayLabel, weekday } from '../lib/dates';
 import { categoryMeta, clockLabel, eventTimeLabel, eventsByDay } from '../lib/events';
 import { hebrewDate, holidaysOn } from '../lib/hebrew';
-import { useName, useStore } from '../lib/store';
+import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
 import { DeviceCalendar } from '../plugins/deviceCalendar';
 import { IconSwap } from '../components/Icons';
@@ -14,9 +14,10 @@ const DAYS = 45;
 export function AgendaScreen() {
   const today = useStore((s) => s.today);
   const overrides = useStore((s) => s.overrides);
-  const events = useStore((s) => s.events);
+  const events = useVisibleEvents();
   const prefs = useStore((s) => s.prefs);
   const openSheet = useStore((s) => s.openSheet);
+  const canEdit = useCanEdit();
   const name = useName();
 
   const end = addDays(today, DAYS - 1);
@@ -82,7 +83,7 @@ export function AgendaScreen() {
     <div className="screen agenda-screen">
       <header className="page-head">
         <h1>מה קורה בקרוב</h1>
-        <p>{DAYS} הימים הבאים — מעברים, חגים ואירועים</p>
+        <p>{DAYS} הימים הבאים — {canEdit ? 'מעברים, חגים ואירועים' : 'מעברים וחגים'}</p>
       </header>
       <div className="agenda">
         {days.map(({ key, items }, idx) => {

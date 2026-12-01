@@ -77,7 +77,7 @@ export function SettingsScreen() {
         </Row>
       </Section>
 
-      <DeviceCalendarsSection />
+      {canEdit && <DeviceCalendarsSection />}
 
       {canEdit && <GoogleSyncSection />}
 
@@ -85,7 +85,11 @@ export function SettingsScreen() {
 
       <ServerSection />
 
-      <p className="footer-note">הנתונים המשותפים נשמרים בשרת ומתעדכנים בזמן אמת לכל המכשירים. היומנים האישיים ויומן העבודה נקראים מהטלפון בלבד ולא נשלחים לשום מקום.</p>
+      <p className="footer-note">
+        {canEdit
+          ? 'חלוקת הימים נשמרת בשרת ומתעדכנת בזמן אמת בכל המכשירים. האירועים שלך נראים רק במצב עורך, והיומנים מהטלפון לא נשלחים לשום מקום.'
+          : 'מצב צפייה: חלוקת הימים, חגים ותאריכים עבריים — מתעדכן בזמן אמת.'}
+      </p>
     </div>
   );
 }
@@ -137,9 +141,11 @@ function EditorSection() {
       openSheet({ kind: 'signin' });
     } else {
       await api.signOut();
+      useStore.setState({ events: [] });
       setEditor(null, false);
       setPrefs({ editorMode: false, googleSync: { ...prefs.googleSync, enabled: false } });
       toast('מצב עורך כבוי — המכשיר במצב צפייה', 'info');
+      useStore.getState().refresh(true);
     }
   };
 
@@ -159,7 +165,7 @@ function EditorSection() {
         </>
       ) : (
         <div className="set-hint">
-          <IconLock size={14} /> הפעלת מצב עורך דורשת התחברות עם חשבון העורך. מי שלא מחובר יכול רק לצפות.
+          <IconLock size={14} /> מצב צפייה מציג רק את חלוקת הימים, חגים ותאריכים עבריים. עריכה, אירועים, היומנים מהטלפון וסנכרון ל-Google — רק במצב עורך, עם התחברות.
         </div>
       )}
     </Section>
@@ -325,7 +331,7 @@ function GoogleSyncSection() {
       <Row
         label={
           <span className="row-icon">
-            <IconGoogle size={18} /> סנכרון אירועים משותפים
+            <IconGoogle size={18} /> סנכרון האירועים שלי
           </span>
         }
       >

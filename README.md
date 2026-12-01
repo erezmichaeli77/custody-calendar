@@ -13,9 +13,9 @@ Everyone sees changes in real time. Only the editor can change anything.
 | **Today card** | Who has the kids today, how many days until the next handover, today's holiday and events. |
 | **Upcoming** | The next 45 days: handovers, holidays, shared events and (optionally) your own calendars. |
 | **Year view** | 12 mini-months plus fairness stats: days per home, Friday/Saturday split, chag-day split, number of changed days. |
-| **Shared events** | School, activities, doctor, trips, birthdays… visible to everyone. Mirrored into the editor's Google Calendar. |
-| **My calendars** | Personal and work calendars from the phone, overlaid on the month. They are read on the device and never uploaded. |
-| **Editor mode** | A checkbox in Settings, **off by default**. Turning it on requires signing in. The server enforces it, so a viewer can't edit even by tampering with the app. |
+| **Two modes** | **Viewer** (default, e.g. the kids' phones): only the custody split, Israeli holidays and Hebrew dates. **Editor**: a checkbox in Settings that requires signing in and unlocks everything below. The server enforces both, so tampering with the app gives a viewer nothing more. |
+| **Events** *(editor)* | School, activities, doctor, trips, birthdays… Mirrored into the editor's Google Calendar. Readable only by the editor, including at the database level. |
+| **My calendars** *(editor)* | Personal and work calendars from the phone, overlaid on the month. They are read on the device and never uploaded. |
 | **Change log** | Every change is recorded server-side (who, when, what, note), with one-tap revert. |
 | **Offline** | The last data is cached, so the app opens instantly and works without a connection (read-only). |
 
@@ -29,7 +29,7 @@ React 19 + TypeScript + Vite  ──►  Capacitor 9 (Android)
         ▼
 Supabase (free tier)  ── Postgres + Row Level Security + Realtime + Auth
    overrides      custody changes (date → home)
-   cc_events      shared events
+   cc_events      events (editor-only)
    settings       display names
    cc_audit_log   change log (written only by server functions)
    cc_editors     who may edit
@@ -43,7 +43,7 @@ Supabase (free tier)  ── Postgres + Row Level Security + Realtime + Auth
 
 ## One-time server setup
 
-1. Open `supabase/migrations/001_v2_secure_editor_events_log.sql`, replace `CHANGE_ME@example.com` with the editor's e-mail, and run it in **Supabase › SQL Editor**.
+1. Open `supabase/migrations/001_v2_secure_editor_events_log.sql`, replace `CHANGE_ME@example.com` with the editor's e-mail, and run it in **Supabase › SQL Editor**. Then run `002_events_editor_only.sql`.
 2. **Authentication › Users › Add user › Create new user**: the same e-mail plus a password, with *Auto Confirm User* ticked.
 3. In the app: **Settings › Editor mode**, then sign in.
 

@@ -19,7 +19,7 @@ import {
 import { categoryMeta, eventsByDay } from '../lib/events';
 import { type Holiday, hebrewDate, hebrewMonthSpan, holidaysOn } from '../lib/hebrew';
 import { haptic } from '../lib/native';
-import { useCanEdit, useName, useStore } from '../lib/store';
+import { useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { type DayDeviceEvent, useDeviceEvents } from '../lib/useDeviceEvents';
 import { IconChevronLeft, IconChevronRight, IconCloudOff, IconEdit, IconPlus, IconSelect, IconX } from '../components/Icons';
 
@@ -28,7 +28,7 @@ export function MonthScreen() {
   const setMonth = useStore((s) => s.setMonth);
   const today = useStore((s) => s.today);
   const overrides = useStore((s) => s.overrides);
-  const events = useStore((s) => s.events);
+  const events = useVisibleEvents();
   const prefs = useStore((s) => s.prefs);
   const selecting = useStore((s) => s.selecting);
   const selected = useStore((s) => s.selected);
@@ -213,7 +213,7 @@ function MonthHeader({ month, onPrev, onNext, onToday, isCurrent }: { month: Mon
 export function TodayHero() {
   const today = useStore((s) => s.today);
   const overrides = useStore((s) => s.overrides);
-  const events = useStore((s) => s.events);
+  const events = useVisibleEvents();
   const holidayPrefs = useStore((s) => s.prefs.holidays);
   const openSheet = useStore((s) => s.openSheet);
   const name = useName();
