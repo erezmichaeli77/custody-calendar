@@ -69,9 +69,13 @@ function shortTitle(ev: HebEvent, title: string): string {
   const desc = ev.getDesc();
   const f = ev.getFlags();
   if (f & flags.CHANUKAH_CANDLES || desc.startsWith('Chanukah')) {
-    const words = (title.split(':')[1]?.trim() ?? '').split(' ');
-    const n = words[0] === 'יום' ? words[1] : words[0]; // 'ג׳ נרות' → ג׳ · 'יום ח׳' → ח׳
-    return n ? `חנוכה ${n}` : 'חנוכה';
+    // hebcal names each date by the candles lit that evening: "1 Candle" is the
+    // eve, "2 Candles" is the first day … "8 Candles" the 7th, then "8th Day".
+    const DAY = ['', 'א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳', 'ח׳'];
+    if (/8th Day/.test(desc)) return 'חנוכה ח׳';
+    const candles = Number(desc.match(/(\d) Candle/)?.[1] ?? 0);
+    if (candles === 1) return 'ערב חנוכה';
+    return candles > 1 ? `חנוכה ${DAY[candles - 1]}` : 'חנוכה';
   }
   if (desc.includes('Hoshana Raba')) return 'הושענא רבה';
   if (f & flags.CHOL_HAMOED) return desc.startsWith('Sukkot') ? 'חוה״מ סוכות' : 'חוה״מ פסח';

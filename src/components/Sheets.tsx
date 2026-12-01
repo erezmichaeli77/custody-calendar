@@ -6,7 +6,7 @@ import { type Owner, OWNERS, isChanged, ownerOf, scheduledOwner } from '../lib/c
 import { type DateKey, addDays, diffDays, formatLong, formatMedium, hhmm, relativeDayLabel, timeAgo } from '../lib/dates';
 import { categoryMeta, categoryOfIcon, eventsByDay } from '../lib/events';
 import { syncEvent, unsyncEvent } from '../lib/googleSync';
-import { holidaysOn } from '../lib/hebrew';
+import { holidayIcon, holidaysOn } from '../lib/hebrew';
 import { haptic } from '../lib/native';
 import { type SheetState, useCanEdit, useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
@@ -168,7 +168,7 @@ function DaySheet({ date }: { date: DateKey }) {
         <section className="ds-section">
           {holidays.map((h) => (
             <div key={h.title} className={`hol-row k-${h.kind}`}>
-              <span className="hol-icon">{h.dayOff ? '🕎' : '✨'}</span>
+              <span className="hol-icon">{holidayIcon(h)}</span>
               <span className="hol-title">{h.title}</span>
               {h.dayOff && <span className="pill gold">חג</span>}
             </div>

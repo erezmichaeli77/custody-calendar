@@ -4,7 +4,7 @@ import { ownerOf } from '../lib/custody';
 import { type DateKey, MONTHS_HE, WEEKDAYS_HE, addDays, parseKey, relativeDayLabel, weekday } from '../lib/dates';
 import { categoryMeta, clockLabel, eventIcon, eventTimeLabel, eventsByDay } from '../lib/events';
 import { ageLabel, birthdaysByDay } from '../lib/birthdays';
-import { holidaysOn } from '../lib/hebrew';
+import { holidayIcon, holidaysOn } from '../lib/hebrew';
 import { useName, useStore, useVisibleEvents } from '../lib/store';
 import { useDeviceEvents } from '../lib/useDeviceEvents';
 import { DeviceCalendar } from '../plugins/deviceCalendar';
@@ -59,7 +59,7 @@ export function AgendaScreen() {
       for (const h of holidaysOn(key, prefs.holidays)) {
         items.push(
           <div key={`hol-${h.title}`} className={`ag-item hol k-${h.kind}`}>
-            <span className="ag-icon">{h.dayOff ? '🕎' : '✨'}</span>
+            <span className="ag-icon">{holidayIcon(h)}</span>
             <span className="ag-title">{h.title}</span>
           </div>,
         );

@@ -72,7 +72,7 @@ export function weekStrip(
       run = null;
       continue;
     }
-    const base = h.short.startsWith('חנוכה') ? 'חנוכה' : h.short;
+    const base = h.short.includes('חנוכה') ? 'חנוכה' : h.short; // the eve joins the run
     if (run && run.base === base) {
       run.when = `${wdShort(run.date)}–${wdShort(k)}`;
       continue;

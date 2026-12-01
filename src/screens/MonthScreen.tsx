@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, type PanInfo } from 'motion/react';
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Owner, type OverrideMap, countOwners, isChanged, nextHandover, ownerOf } from '../lib/custody';
 import {
   type DateKey,
@@ -86,16 +86,53 @@ export function MonthScreen() {
   const inMonthKeys = cells.filter((c) => c.inMonth).map((c) => c.key);
   const counts = countOwners(inMonthKeys, overrides);
   const changedCount = inMonthKeys.filter((k) => isChanged(k, overrides)).length;
-  const hasHoliday = inMonthKeys.some((k) => holidaysOn(k, prefs.holidays).length > 0);
   const weeks = useMemo(() => Array.from({ length: cells.length / 7 }, (_, r) => cells.slice(r * 7, r * 7 + 7)), [cells]);
+
+  // The squares keep their shape; any spare height goes into the spacing
+  // between the weeks (capped), so the month reaches down to the tab bar.
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [wgap, setWgap] = useState(6);
+  useLayoutEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const fit = () => {
+      const rows = weeks.length;
+      const nav = document.querySelector('.bottom-nav');
+      const limit = (nav ? nav.getBoundingClientRect().top : window.innerHeight) - 12;
+      const r = el.getBoundingClientRect();
+      const gapNow = parseFloat(getComputedStyle(el).getPropertyValue('--wgap')) || 6;
+      const natural = r.height - (rows - 1) * gapNow;
+      const free = limit - r.top - natural;
+      const next = Math.round(Math.max(6, Math.min(28, free / (rows - 1))));
+      setWgap((g) => (g === next ? g : next));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [weeks, events, birthdays, prefs.holidays, canEdit, changedCount, selecting]);
 
   return (
     <div className="screen month-screen">
       <MonthHeader month={month} onPrev={() => go(-1)} onNext={() => go(1)} onToday={goToday} isCurrent={sameMonth(month, monthOf(today))} />
 
-      <TodayStrip />
+      <div className="today-row">
+        <TodayStrip />
+        {canEdit && (
+          <button
+            className="add-btn"
+            aria-label="אירוע חדש"
+            onClick={() => {
+              haptic.tap();
+              const start = sameMonth(month, monthOf(today)) ? today : cells.find((c) => c.inMonth)!.key;
+              openSheet({ kind: 'event', draft: { start_date: start, end_date: start, category: 'other' } });
+            }}
+          >
+            <IconPlus size={24} />
+          </button>
+        )}
+      </div>
 
-      <MonthPills counts={counts} changed={canEdit ? changedCount : 0} hasHoliday={hasHoliday} />
+      <MonthPills counts={counts} changed={canEdit ? changedCount : 0} />
 
       <section className="cal-card" aria-label={`${MONTHS_HE[month.m]} ${month.y}`}>
         <div className="wk-row">
@@ -105,7 +142,7 @@ export function MonthScreen() {
             </div>
           ))}
         </div>
-        <div className="cal-viewport">
+        <div className="cal-viewport" ref={viewportRef} style={{ '--wgap': `${wgap}px` } as React.CSSProperties}>
           <AnimatePresence initial={false} custom={dir} mode="popLayout">
             <motion.div
               key={`${month.y}-${month.m}`}
@@ -179,22 +216,6 @@ export function MonthScreen() {
         </div>
       </section>
 
-      {canEdit && !selecting && (
-        <div className="fab-row">
-          <button
-            className="fab"
-            aria-label="אירוע חדש"
-            onClick={() => {
-              haptic.tap();
-              const start = sameMonth(month, monthOf(today)) ? today : cells.find((c) => c.inMonth)!.key;
-              openSheet({ kind: 'event', draft: { start_date: start, end_date: start, category: 'other' } });
-            }}
-          >
-            <IconPlus size={24} />
-          </button>
-        </div>
-      )}
-
       <AnimatePresence>{selecting && <SelectionBar />}</AnimatePresence>
     </div>
   );
@@ -260,7 +281,6 @@ export function TodayStrip() {
 
   return (
     <button className={`tstrip o-${owner}`} onClick={() => openSheet({ kind: 'day', date: today })} aria-label={`היום אצל ${name(owner)}`}>
-      <span className="ts-avatar">{name(owner).slice(0, 1)}</span>
       <span className="ts-main">
         <span className="ts-title">
           היום אצל <b>{name(owner)}</b>
@@ -285,7 +305,8 @@ export function TodayStrip() {
   );
 }
 
-function MonthPills({ counts, changed, hasHoliday }: { counts: Record<Owner, number>; changed: number; hasHoliday: boolean }) {
+/** Legend: one row, never scrolls. Days per parent, and (editor) how many days were changed. */
+function MonthPills({ counts, changed }: { counts: Record<Owner, number>; changed: number }) {
   const name = useName();
   return (
     <section className="mpills">
@@ -295,14 +316,8 @@ function MonthPills({ counts, changed, hasHoliday }: { counts: Record<Owner, num
           {name(o)} · <b>{counts[o]}</b> ימים
         </span>
       ))}
-      {hasHoliday && (
-        <span className="mpill gold">
-          <i />
-          חג
-        </span>
-      )}
       {changed > 0 && (
-        <span className="mpill muted">
+        <span className="mpill changed" title="ימים ששונו ידנית מהלוח הקבוע">
           <i />
           {changed === 1 ? 'יום אחד שונה' : `${changed} ימים שונו`}
         </span>

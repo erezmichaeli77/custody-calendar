@@ -252,15 +252,12 @@ export async function renderMonthImage(
       roundRect(ctx, x, y, cellW, tileH, 30);
       ctx.fill();
       ctx.restore();
-      // holiday edge
-      const hol = holidaysOn(cell.key, holidayPrefs);
-      if (hol.length) {
-        ctx.save();
-        roundRect(ctx, x, y, cellW, tileH, 30);
-        ctx.clip();
-        ctx.fillStyle = '#FFD35C';
-        ctx.fillRect(x, y, cellW, hol.some((h) => h.dayOff) ? 12 : 8);
-        ctx.restore();
+      // a real day off: a gold ring that follows the corners (the icon marks any holiday)
+      if (holidaysOn(cell.key, holidayPrefs).some((h) => h.dayOff)) {
+        ctx.strokeStyle = '#FFD35C';
+        ctx.lineWidth = 7;
+        roundRect(ctx, x + 3.5, y + 3.5, cellW - 7, tileH - 7, 26.5);
+        ctx.stroke();
       }
       // number (top-right) and name (bottom-right)
       ctx.textAlign = 'right';
@@ -271,15 +268,34 @@ export async function renderMonthImage(
       ctx.font = font(700, 30);
       ctx.fillText(fit(ctx, names[owner], cellW - 40), x + cellW - 22, y + tileH - 22);
       ctx.globalAlpha = 1;
-      // icons (top-left, stacked)
+      // icons (top-left, stacked), each with a soft white aura behind it
       const list = icons.get(cell.key) ?? [];
-      ctx.textAlign = 'left';
-      ctx.font = `40px ${EMOJI_FONT}`;
-      list.slice(0, 2).forEach((ic, j) => ctx.fillText(ic, x + 16, y + 60 + j * 50));
+      list.slice(0, 2).forEach((ic, j) => {
+        const cx = x + 38;
+        const cy = y + 40 + j * 56;
+        const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, 34);
+        aura.addColorStop(0, 'rgba(255,255,255,0.78)');
+        aura.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+        aura.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.28)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 2;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `38px ${EMOJI_FONT}`;
+        ctx.fillText(ic, cx, cy + 2);
+        ctx.restore();
+      });
       if (list.length > 2) {
+        ctx.textAlign = 'left';
         ctx.font = font(800, 26);
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(`+${list.length - 2}`, x + 20, y + 60 + 2 * 50);
+        ctx.fillText(`+${list.length - 2}`, x + 20, y + 60 + 2 * 52);
       }
     }
     y += tileH;

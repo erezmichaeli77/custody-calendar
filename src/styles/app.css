@@ -161,7 +161,6 @@ b { font-weight: 800; }
 }
 .tstrip:active { transform: scale(0.98); }
 .tstrip::after { content: ''; position: absolute; z-index: -1; width: 140px; height: 140px; border-radius: 50%; inset-inline-end: -30px; top: -70px; background: rgba(255, 255, 255, 0.13); }
-.ts-avatar { width: 38px; height: 38px; flex-shrink: 0; border-radius: 13px; display: grid; place-items: center; font-size: 18px; font-weight: 800; background: rgba(255, 255, 255, 0.22); }
 .ts-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ts-title { font-size: 16px; font-weight: 600; line-height: 1.25; }
 .ts-title b { font-weight: 800; }
@@ -182,10 +181,6 @@ b { font-weight: 800; }
 }
 .mpill i { width: 18px; height: 9px; border-radius: 5px; background: var(--o); flex-shrink: 0; }
 .mpill b { font-weight: 800; color: var(--o-ink); }
-.mpill.gold { background: var(--gold-soft); border-color: transparent; color: var(--gold-ink); }
-.mpill.gold i { width: 16px; height: 4px; border-radius: 2px; background: var(--gold); }
-.mpill.muted { color: var(--ink-3); font-weight: 600; }
-.mpill.muted i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
 
 /* shared with the year view */
 .balance-bar { display: flex; gap: 3px; height: 8px; }
@@ -255,28 +250,6 @@ b { font-weight: 800; }
 }
 
 /* ─── FAB + selection bar ─────────────────────────────────────────── */
-.fab-row {
-  position: fixed; z-index: 30;
-  bottom: calc(var(--nav-h) + var(--sab) + 16px);
-  inset-inline-end: 16px;
-  display: flex; align-items: center; gap: 10px;
-}
-.fab {
-  width: 58px; height: 58px; border-radius: 20px;
-  display: grid; place-items: center;
-  background: var(--primary); color: var(--on-primary);
-  box-shadow: var(--shadow-lg);
-  transition: transform 0.15s;
-}
-.fab:active { transform: scale(0.92); }
-.fab.secondary {
-  width: auto; height: 46px; border-radius: 16px; padding: 0 16px;
-  display: inline-flex; align-items: center; gap: 8px;
-  background: var(--surface); color: var(--ink);
-  border: 1px solid var(--line);
-  font-size: 14px; font-weight: 700;
-  box-shadow: var(--shadow-md);
-}
 
 .selbar {
   position: fixed; z-index: 40;
@@ -832,4 +805,96 @@ input[type='date'].input, input[type='time'].input { padding-inline: 10px; font-
 @media (min-width: 560px) {
   .tile-icons { font-size: 18px; gap: 4px; top: 7px; inset-inline-end: 6px; }
   .tile-name { font-size: 12px; }
+}
+
+/* ═══ today: lifted out of the grid, a dark ring set off by a hairline gap,
+   the number stays white with a short underline (no disc) ═══════════════ */
+.week .tile.today {
+  z-index: 2;
+  overflow: visible;
+  transform: translateY(-2px) scale(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--ink),
+    0 16px 22px -12px var(--o);
+}
+.week .tile.today:active { transform: scale(0.97); }
+.week .tile.today .tile-num { position: relative; background: none; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); }
+.week .tile.today .tile-num::after {
+  content: ''; position: absolute; inset-inline: 28%; bottom: -3px;
+  height: 2.5px; border-radius: 2px; background: #fff;
+}
+/* room for today's ring so the viewport never clips it (header keeps the same columns) */
+.cal-weeks { padding: 6px 4px 6px; }
+.wk-row { padding-inline: 4px; }
+
+/* ═══ v2.2.1 ═══════════════════════════════════════════════════════════ */
+/* holidays: no line across the top (the icon says it); a real day off gets a
+   gold ring that follows the corners */
+.tile.hol::before, .tile.dayoff::before { content: none; }
+.week .tile.dayoff { box-shadow: inset 0 0 0 2px #ffd35c, inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 14px -10px var(--o); }
+.week .tile.today.dayoff { box-shadow: inset 0 0 0 2px #ffd35c, 0 0 0 2px var(--bg), 0 0 0 4px var(--ink), 0 16px 22px -12px var(--o); }
+/* today: the ring and the lift say it — no underline */
+.week .tile.today .tile-num::after { content: none; }
+/* a selected day always shows the selection */
+.week .tile.sel, .week .tile.today.sel, .week .tile.dayoff.sel { box-shadow: inset 0 0 0 3px #fff, 0 0 0 2.5px var(--ink); transform: none; }
+
+/* a day changed by hand: hollow white ring (phone-calendar marks are filled dots) */
+.tile-marks .tile-flag { background: transparent; box-shadow: none; width: 6px; height: 6px; border: 1.6px solid #fff; }
+
+/* the month reaches the tab bar: the spacing between weeks is measured in MonthScreen */
+.main:has(.month-screen) { padding-bottom: calc(var(--nav-h) + var(--sab)); }
+.main:has(.selbar) { padding-bottom: calc(var(--nav-h) + var(--sab) + 150px); }
+.cal-weeks { gap: var(--wgap, 6px); }
+
+/* today strip + add button in one row (no floating button over the days) */
+.today-row { display: flex; gap: 8px; margin: 2px 12px 0; }
+.today-row .tstrip { flex: 1; width: auto; min-width: 0; margin: 0; }
+.add-btn {
+  flex-shrink: 0; width: 56px; border-radius: 18px;
+  display: grid; place-items: center;
+  background: var(--primary); color: var(--on-primary);
+  box-shadow: var(--shadow-md); transition: transform 0.15s;
+}
+.add-btn:active { transform: scale(0.94); }
+@media (max-width: 430px) {
+  .today-row { margin-inline: 8px; }
+  .add-btn { width: 52px; }
+}
+
+/* legend: one row, never scrolls */
+.mpills { overflow: visible; flex-wrap: wrap; gap: 6px; }
+.mpill { flex: 0 1 auto; min-width: 0; padding: 6px 11px; gap: 6px; font-size: 12.5px; }
+.mpill.changed { color: var(--ink-2); }
+.mpill.changed i { position: relative; width: 16px; height: 14px; border-radius: 4px; background: linear-gradient(160deg, var(--araz-2), var(--araz)); }
+.mpill.changed i::after { content: ''; position: absolute; left: 2px; bottom: 2px; width: 5px; height: 5px; border-radius: 50%; border: 1.4px solid #fff; }
+/* week chips: bigger, easier to read and to tap */
+.wstrip { gap: 5px; }
+.wchip { padding: 5px 10px 5px 9px; font-size: 12.5px; border-radius: 10px; min-height: 28px; }
+.wchip-icon { font-size: 13px; }
+.wchip-when { font-size: 11px; }
+/* icons sit on small white badges so they never sink into the tile colour */
+.tile-icons { gap: 3px; top: 4px; inset-inline-end: 3px; }
+.tile-icons em { font-size: 9px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+@media (min-width: 560px) {
+  .tile-icons { gap: 4px; top: 7px; inset-inline-end: 6px; }
+}
+/* icons pop like stickers: a thin white contour that hugs the emoji + a soft shadow */
+@media (min-width: 560px) { }
+/* icons glow: a soft white aura behind each one, fading to nothing — lifts it off
+   the strong blue/pink without a hard badge */
+.tile-icons { z-index: 1; }
+.tile-icons > span {
+  position: relative; display: grid; place-items: center;
+  width: 18px; height: 18px;
+  font-size: 12.5px; line-height: 1;
+  text-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.28);
+}
+.tile-icons > span::before {
+  content: ''; position: absolute; inset: -4px; z-index: -1; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.42) 50%, rgba(255, 255, 255, 0) 100%);
+}
+@media (min-width: 560px) {
+  .tile-icons > span { width: 26px; height: 26px; font-size: 18px; }
 }
