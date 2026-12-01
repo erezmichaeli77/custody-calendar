@@ -13,8 +13,7 @@ const BG = '#0E1734';
 const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 
 async function art(size, scale) {
-  // Scale the artwork down so it sits inside the adaptive-icon safe zone and
-  // extend with the exact background colour of the source image.
+  // Whole artwork (with its floor), scaled into a navy square — used for the splash.
   const inner = Math.round(size * scale);
   const pad = Math.round((size - inner) / 2);
   return sharp(SRC)
@@ -22,6 +21,29 @@ async function art(size, scale) {
     .extend({ top: pad, bottom: size - inner - pad, left: pad, right: size - inner - pad, background: BG })
     .png()
     .toBuffer();
+}
+
+// Launcher icon zoom: crop in on the houses + kids (the floor falls off the
+// bottom) so they fill the launcher shape. A CROP x CROP window of the 2048px
+// source maps onto the whole 108dp adaptive layer, whose visible part is the
+// central 72dp — so the houses span ~95% of the visible icon.
+const CROP = 1900;
+const CENTER = { x: 1027, y: 865 };
+const PAD = 700;
+async function zoomedLayer(size) {
+  const padded = await sharp(SRC).extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, background: BG }).toBuffer();
+  return sharp(padded)
+    .extract({ left: Math.round(CENTER.x + PAD - CROP / 2), top: Math.round(CENTER.y + PAD - CROP / 2), width: CROP, height: CROP })
+    .resize(size, size)
+    .png()
+    .toBuffer();
+}
+/** Just the visible (central 2/3) part of the zoomed layer — for legacy/web icons. */
+async function zoomedVisible(size) {
+  const L = Math.round(size * 1.5);
+  const full = await zoomedLayer(L);
+  const off = Math.round((L - size) / 2);
+  return sharp(full).extract({ left: off, top: off, width: size, height: size }).png().toBuffer();
 }
 
 function roundedMask(size, radius) {
@@ -33,9 +55,9 @@ async function main() {
     const dir = path.join(RES, `mipmap-${d}`);
     fs.mkdirSync(dir, { recursive: true });
     const fg = Math.round(108 * k);
-    await sharp(await art(fg, 0.8)).toFile(path.join(dir, 'ic_launcher_foreground.png'));
+    await sharp(await zoomedLayer(fg)).toFile(path.join(dir, 'ic_launcher_foreground.png'));
     const legacy = Math.round(48 * k);
-    const base = await art(legacy, 0.98);
+    const base = await zoomedVisible(legacy);
     await sharp(base).composite([{ input: roundedMask(legacy, legacy * 0.22), blend: 'dest-in' }]).png().toFile(path.join(dir, 'ic_launcher.png'));
     await sharp(base).composite([{ input: roundedMask(legacy, legacy / 2), blend: 'dest-in' }]).png().toFile(path.join(dir, 'ic_launcher_round.png'));
   }
@@ -62,8 +84,8 @@ async function main() {
 
   // Store / web icons
   fs.mkdirSync(path.join(__dirname, '..', 'public'), { recursive: true });
-  await sharp(await art(512, 0.98)).toFile(path.join(__dirname, '..', 'public', 'icon-512.png'));
-  await sharp(await art(192, 0.98)).toFile(path.join(__dirname, '..', 'public', 'icon-192.png'));
+  await sharp(await zoomedVisible(512)).toFile(path.join(__dirname, '..', 'public', 'icon-512.png'));
+  await sharp(await zoomedVisible(192)).toFile(path.join(__dirname, '..', 'public', 'icon-192.png'));
   console.log('assets generated');
 }
 
