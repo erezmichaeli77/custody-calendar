@@ -79,6 +79,9 @@ interface State {
   loadLog: () => Promise<void>;
 
   // navigation
+  /** The home page is showing (on top of everything). */
+  homeOpen: boolean;
+  setHomeOpen: (open: boolean) => void;
   tab: Tab;
   setTab: (t: Tab) => void;
   month: MonthRef;
@@ -153,6 +156,8 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
+  homeOpen: loadPrefs().homePage,
+  setHomeOpen: (homeOpen) => set({ homeOpen }),
   tab: 'month',
   setTab: (tab) => set({ tab }),
   month: monthOf(todayKey()),

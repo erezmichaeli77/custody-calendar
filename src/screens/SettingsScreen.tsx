@@ -57,6 +57,9 @@ export function SettingsScreen() {
             ]}
           />
         </Row>
+        <Row label="דף בית בפתיחה" hint="הסרטון והמצב של היום, לפני הלוח">
+          <Toggle checked={prefs.homePage} onChange={(v) => setPrefs({ homePage: v })} />
+        </Row>
         <Row label="רטט במגע">
           <Toggle checked={prefs.haptics} onChange={(v) => setPrefs({ haptics: v })} />
         </Row>

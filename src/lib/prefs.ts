@@ -13,6 +13,8 @@ export interface Prefs {
   /** Mirror events (and optionally custody stretches) into Google calendars on this phone. */
   googleSync: { enabled: boolean; calendarIds: string[]; custody: boolean };
   haptics: boolean;
+  /** Open on the home page (poster animation + today) instead of straight on the month. */
+  homePage: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -23,6 +25,7 @@ export const DEFAULT_PREFS: Prefs = {
   deviceCalendars: { enabled: false, selected: [] },
   googleSync: { enabled: false, calendarIds: [], custody: true },
   haptics: true,
+  homePage: true,
 };
 
 const KEY = 'cc.prefs.v2';

@@ -12,6 +12,7 @@ import { useStore } from './lib/store';
 import { reconcileCustody } from './lib/googleSync';
 import { invalidateDeviceEvents } from './lib/useDeviceEvents';
 import { AgendaScreen } from './screens/AgendaScreen';
+import { HomeScreen } from './screens/HomeScreen';
 import { LogScreen } from './screens/LogScreen';
 import { MonthScreen } from './screens/MonthScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -19,18 +20,20 @@ import { YearScreen } from './screens/YearScreen';
 
 function useTheme() {
   const theme = useStore((s) => s.prefs.theme);
+  const homeOpen = useStore((s) => s.homeOpen);
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B1024' : '#F4F6FB');
-      applySystemBars(dark);
+      // the home page is always navy: light status-bar icons while it shows
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', homeOpen ? '#0E1734' : dark ? '#0B1024' : '#F4F6FB');
+      applySystemBars(homeOpen || dark);
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [theme]);
+  }, [theme, homeOpen]);
 }
 
 /** Marks the page as scrolled so the solid top bar can show its divider. */
@@ -99,8 +102,11 @@ function useLifecycle() {
       CapApp.addListener('backButton', () => {
         const st = s();
         if (st.sheets.length) st.closeSheet();
+        else if (st.homeOpen) CapApp.minimizeApp();
         else if (st.selecting) st.setSelecting(false);
         else if (st.tab !== 'month') st.setTab('month');
+        // back from the month returns to the home page (when it's on)
+        else if (st.prefs.homePage) st.setHomeOpen(true);
         else CapApp.minimizeApp();
       }),
     );
@@ -144,6 +150,7 @@ export default function App() {
   useLifecycle();
   useScrolledFlag();
   const tab = useStore((s) => s.tab);
+  const homeOpen = useStore((s) => s.homeOpen);
   const canEdit = useStore((s) => s.prefs.editorMode && s.isEditor);
 
   useEffect(() => {
@@ -163,6 +170,7 @@ export default function App() {
           </motion.main>
         </AnimatePresence>
         <BottomNav />
+        <AnimatePresence>{homeOpen && <HomeScreen key="home" />}</AnimatePresence>
         <SheetHost />
         <Toasts />
       </div>

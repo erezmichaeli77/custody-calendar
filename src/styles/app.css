@@ -898,3 +898,74 @@ input[type='date'].input, input[type='time'].input { padding-inline: 10px; font-
 @media (min-width: 560px) {
   .tile-icons > span { width: 26px; height: 26px; font-size: 18px; }
 }
+
+/* ═══ home page: the poster's own navy, so the art/video blends in ═════════ */
+.home {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; flex-direction: column;
+  background: #0e1734; color: #fff; overflow: hidden;
+  padding-bottom: calc(var(--sab) + 18px);
+}
+.home::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(70% 42% at 50% 36%, rgba(111, 143, 255, 0.14), transparent 70%);
+}
+.home-brand {
+  position: absolute; z-index: 2; top: calc(var(--sat) + 16px); inset-inline: 0;
+  text-align: center; font-size: 15px; font-weight: 800; letter-spacing: 0.4px; color: rgba(255, 255, 255, 0.72);
+}
+.home-hero {
+  position: relative; flex: 1 1 auto; min-height: 0;
+  display: grid; place-items: center;
+  padding-top: calc(var(--sat) + 36px);
+}
+.home-art {
+  width: 100%; height: 100%; max-height: 60vh; object-fit: cover;
+  /* feather the edges in case a generated clip's navy drifts a little */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 86%, transparent 100%);
+  -webkit-tap-highlight-color: transparent;
+}
+.home-art.float { animation: home-float 5.5s ease-in-out infinite; }
+@keyframes home-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-8px) scale(1.012); }
+}
+
+.home-body { position: relative; z-index: 1; padding: 0 22px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+.home-today { display: flex; align-items: center; gap: 10px; }
+.ht-label { font-size: 22px; font-weight: 600; color: rgba(255, 255, 255, 0.86); }
+.ht-name {
+  font-size: 30px; font-weight: 800; line-height: 1.15;
+  padding: 3px 16px 6px; border-radius: 16px;
+  background: linear-gradient(160deg, var(--o2), var(--o) 58%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 26px -10px var(--o);
+}
+.ht-date { font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.62); }
+.home-next {
+  margin-top: 10px; display: inline-flex; align-items: center; gap: 10px;
+  padding: 8px 14px 8px 10px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 15px; color: rgba(255, 255, 255, 0.88);
+}
+.home-next b { color: #fff; font-weight: 800; }
+.hn-house { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(160deg, var(--o2), var(--o)); color: #fff; }
+.home-week { margin-top: 4px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.hw-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 10px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+}
+.hw-chip i { font-style: normal; }
+.hw-chip b { font-weight: 700; }
+.hw-chip small { font-size: 11.5px; color: rgba(255, 255, 255, 0.55); }
+.hw-chip.k-holiday b { color: #ffd35c; }
+.home-cta {
+  position: relative; z-index: 1; margin: 20px 18px 0; height: 56px; border-radius: 18px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: #fff; color: #0e1734; font-size: 17px; font-weight: 800;
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.6);
+  transition: transform 0.15s;
+}
+.home-cta:active { transform: scale(0.98); }
