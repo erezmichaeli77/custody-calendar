@@ -969,3 +969,13 @@ input[type='date'].input, input[type='time'].input { padding-inline: 10px; font-
   transition: transform 0.15s;
 }
 .home-cta:active { transform: scale(0.98); }
+/* the art keeps its own shape (nothing cropped); every edge fades into the navy */
+.home-art {
+  width: 100%; height: auto; max-height: 100%; object-fit: contain;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 88%, transparent 100%), linear-gradient(to right, transparent 0, #000 5%, #000 95%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 88%, transparent 100%), linear-gradient(to right, transparent 0, #000 5%, #000 95%, transparent 100%);
+  mask-composite: intersect;
+}
+video.home-art { aspect-ratio: 1088 / 720; }
+img.home-art { aspect-ratio: 1; }
