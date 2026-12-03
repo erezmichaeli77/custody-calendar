@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { useMemo, useRef, useState } from 'react';
+import firstFrame from '../assets/home-first.webp';
 import poster from '../assets/home-poster.webp';
 import { IconChevronLeft, IconHome } from '../components/Icons';
 import { birthdaysByDay } from '../lib/birthdays';
@@ -29,7 +30,8 @@ function HeroArt() {
       ref={ref}
       className="home-art"
       src={clip}
-      poster={poster}
+      // the clip's own first frame, so nothing jumps while it starts
+      poster={firstFrame}
       autoPlay
       muted
       playsInline

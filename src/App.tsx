@@ -170,7 +170,8 @@ export default function App() {
           </motion.main>
         </AnimatePresence>
         <BottomNav />
-        <AnimatePresence>{homeOpen && <HomeScreen key="home" />}</AnimatePresence>
+        {/* no fade-in when the app opens on it (the calendar must not show through); fades only when coming back */}
+        <AnimatePresence initial={false}>{homeOpen && <HomeScreen key="home" />}</AnimatePresence>
         <SheetHost />
         <Toasts />
       </div>

@@ -15,9 +15,11 @@ const config: CapacitorConfig = {
       initialViewportFitValueHint: 'cover',
     },
     SplashScreen: {
-      launchShowDuration: 600,
+      // plain navy, gone as soon as the page is drawn (the home page's
+      // animation is the intro; no still image in front of it)
+      launchShowDuration: 0,
       launchAutoHide: true,
-      launchFadeOutDuration: 250,
+      launchFadeOutDuration: 0,
       backgroundColor: '#0E1734',
       showSpinner: false,
     },

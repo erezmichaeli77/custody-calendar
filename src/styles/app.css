@@ -977,5 +977,5 @@ input[type='date'].input, input[type='time'].input { padding-inline: 10px; font-
   mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 88%, transparent 100%), linear-gradient(to right, transparent 0, #000 5%, #000 95%, transparent 100%);
   mask-composite: intersect;
 }
-video.home-art { aspect-ratio: 1088 / 720; }
+video.home-art { aspect-ratio: 1088 / 840; }
 img.home-art { aspect-ratio: 1; }
